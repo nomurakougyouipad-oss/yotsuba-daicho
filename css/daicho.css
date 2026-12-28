@@ -3,15 +3,18 @@
   --ground:#F3F5F7; --surface:#FFFFFF; --surface2:#FFF6E3; --ink:#14191E; --muted:#5F6B77; --faint:#B3BCC5;
   --line:#D9DEE4; --accent:#C77A12; --amber:#F5A623; --blue:#2668A3; --green:#2E8B57; --red:#B8403C;
   --bar:#C77A12; --bar2:#2668A3; --bar3:#7A8794; --bar-soft:#EADFC9; --shadow:0 14px 36px rgba(20,25,30,.18);
+  --c-cost:#C77A12; --c-profit:#2FA37A;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --ground:#0F1418; --surface:#171E24; --surface2:#1F2830; --ink:#F3F5F7; --muted:#8A96A3; --faint:#4A5560;
   --line:#2B353E; --accent:#F2A81D; --amber:#F2A81D; --blue:#5FB0E8; --green:#5CB27F; --red:#E8807B;
-  --bar:#F2A81D; --bar2:#5FB0E8; --bar3:#8A96A3; --bar-soft:#2B353E; --shadow:0 14px 36px rgba(0,0,0,.6); }}
+  --bar:#F2A81D; --bar2:#5FB0E8; --bar3:#8A96A3; --bar-soft:#2B353E; --shadow:0 14px 36px rgba(0,0,0,.6);
+  --c-cost:#C77F16; --c-profit:#52B486; }}
 :root[data-theme="dark"]{
   --ground:#0F1418; --surface:#171E24; --surface2:#1F2830; --ink:#F3F5F7; --muted:#8A96A3; --faint:#4A5560;
   --line:#2B353E; --accent:#F2A81D; --amber:#F2A81D; --blue:#5FB0E8; --green:#5CB27F; --red:#E8807B;
-  --bar:#F2A81D; --bar2:#5FB0E8; --bar3:#8A96A3; --bar-soft:#2B353E; --shadow:0 14px 36px rgba(0,0,0,.6); }
+  --bar:#F2A81D; --bar2:#5FB0E8; --bar3:#8A96A3; --bar-soft:#2B353E; --shadow:0 14px 36px rgba(0,0,0,.6);
+  --c-cost:#C77F16; --c-profit:#52B486; }
 
 *{box-sizing:border-box}[hidden]{display:none!important}
 /* 横のゆれをおさえる。hidden だと上の帯（sticky）がスクロールで流れてしまうので clip（11/6） */
@@ -80,8 +83,8 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .split b small{font-size:12px}
 .split .warn{color:var(--accent)}
 .sec-title{font-size:13px;color:var(--muted);letter-spacing:.08em;margin:6px 0 0}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.tile{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:14px 16px;text-align:left;display:grid;gap:10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:12px}
+.tile{position:relative;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:14px 16px;text-align:left;display:grid;gap:10px}
 .tile:hover{border-color:var(--amber)} .tile.idle{border-top-color:var(--line);opacity:.65}
 .tile .tname{font-size:19px;font-weight:900;line-height:1.3;display:flex;gap:8px;align-items:baseline}
 .tile .tname .code{font-family:Oswald,sans-serif;font-size:14px;color:var(--muted);font-weight:500}
@@ -119,17 +122,73 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .uriband .l{font-size:13px;color:var(--muted)} .uriband b{color:var(--ink);font-size:30px;line-height:1.1;overflow-wrap:anywhere} .uriband .s{font-size:13px;color:var(--muted)}
 .uriband .rieki b{color:var(--green)} .uriband.minus .rieki b{color:var(--red)}
 .uriband .hint{grid-column:1/-1;margin:0}
-.tile{align-content:start} .tile .trows.uri{grid-template-columns:1.5fr 1.5fr;border-top:1px dashed var(--line);padding-top:8px}
+.tile{align-content:start}
 .list.uri .job{grid-template-columns:3.4fr 1fr 1.8fr 1.5fr 1.5fr 1.6fr 1.9fr 2fr}
 .cell .sub.plus{color:var(--green);font-weight:700} .cell .sub.minus{color:var(--red);font-weight:700}
 td.plus{color:var(--green)} td.minus{color:var(--red)}
-/* 粗利率のグラフ（12/28 持ち主）：全体＝締め月ごとの棒と線（SVG。せまい画面は横にスクロール）、工事別＝横棒 */
+/* ---------- 売上と粗利（12/29 持ち主：いちばん上に。分かりやすく・自動でふえる・手入力もできる） ---------- */
+.uhero{background:var(--surface);border:1px solid var(--line);border-top:6px solid var(--c-profit);border-radius:8px;padding:16px 20px;display:grid;gap:12px;min-width:0}
+.uhero.loss{border-top-color:var(--red)} .uhero.none{border-top-color:var(--line)}
+.uh-top{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap}
+.uh-top h2{margin:0;font-size:20px;font-weight:900} .uh-when{font-size:14px;color:var(--muted)}
+.livedot{font-size:13px;font-weight:700;color:var(--muted);display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap} .livedot small{font-weight:500}
+.livedot::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c-profit);animation:livep 2.4s ease-out infinite} .livedot.off::before{background:var(--red);animation:none}
+@keyframes livep{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c-profit) 55%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+.uh-edit{background:var(--amber);border-color:var(--amber);color:#14191E;font-weight:900}
+.uh-none{margin:0;color:var(--muted)}
+.uh-eq{display:grid;grid-template-columns:minmax(0,1.25fr) auto minmax(0,1fr) auto minmax(0,1.25fr);gap:8px 18px;align-items:center}
+.uh-eq>div{display:grid;gap:2px;min-width:0;align-content:start;align-self:start} .uh-eq>i{font-style:normal;font-size:30px;font-weight:700;color:var(--muted)}
+.uh-eq .l{font-size:15px;font-weight:700} .uh-eq .u-cost .l{font-weight:500;color:var(--muted)}
+.uh-eq b{font-size:clamp(34px,4.2vw,54px);line-height:1.12;white-space:nowrap;font-variant-numeric:normal} .uh-eq .u-cost b{font-size:clamp(26px,2.8vw,34px);line-height:1.8;color:var(--ink)}
+.uh-eq b small{font-size:16px;font-family:"M PLUS 1p",sans-serif;margin-left:4px;color:var(--muted)}
+.uh-eq .u-rieki b{color:var(--green)} .uhero.loss .u-rieki b{color:var(--red)}
+.uh-eq .s{font-size:13px;color:var(--muted);display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center;min-height:24px} .uh-eq .pct{font-size:16px;color:var(--ink)}
+.diff{display:inline-block;background:var(--c-profit);color:#14191E;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:900;animation:pop .35s ease-out} .diff.down{background:var(--red);color:var(--surface)}
+@keyframes pop{from{transform:translateY(6px);opacity:0}}
+.uh-bar{display:flex;gap:2px;height:28px} .uh-bar i{flex:1 1 0;min-width:0;border-radius:4px;font-style:normal;font-size:14px;font-weight:700;color:#14191E;padding:0 10px;display:flex;align-items:center;white-space:nowrap}
+.uh-bar .c{background:var(--c-cost)} .uh-bar .p{background:var(--c-profit)} .uh-bar.thin{height:8px} .uh-bar.thin i{padding:0;border-radius:3px}
+.uh-warn{margin:0;font-size:14px;background:var(--surface2);border-left:4px solid var(--accent);border-radius:4px;padding:8px 12px}
+.uh-how{font-size:14px;color:var(--muted)} .uh-how>summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:700;text-decoration:underline;text-underline-offset:4px;list-style:none} .uh-how>summary::-webkit-details-marker{display:none}
+.uh-how ul{margin:0;padding-left:1.4em;display:grid;gap:4px} .uh-how table{max-width:640px;color:var(--ink)}
+/* 月ごとのグラフ：1本＝その月の売上（下から 原価・粗利・赤字） */
+.mchart{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 20px;display:grid;gap:12px;min-width:0;container-type:inline-size}
+.mchart h4{margin:0;font-size:17px;font-weight:900} .mchart .legend{margin:0}
+.legend em{font-style:normal;margin-left:auto}
+.mread{display:flex;gap:8px 28px;flex-wrap:wrap;align-items:flex-end;background:var(--ground);border-radius:6px;padding:10px 16px}
+.mread>span{display:grid} .mread em{font-style:normal;font-size:13px;color:var(--muted)} .mread span b{font-size:22px;line-height:1.25} .mread b small{font-size:12px;color:var(--muted);margin-left:2px;font-family:"M PLUS 1p",sans-serif}
+.mread .when{font-size:17px;font-weight:900;display:grid;line-height:1.35;min-width:7.5em} .mread .when small{margin:0;font-weight:500;font-size:13px}
+.mread .k-c em::before,.mread .k-p em::before{content:"";display:inline-block;width:14px;height:4px;border-radius:2px;background:var(--c-cost);margin-right:5px;vertical-align:middle} .mread .k-p em::before{background:var(--c-profit)}
+.mplot{position:relative;padding:24px 0 0 58px;--ph:220px}
+.mgrid{position:absolute;left:58px;right:0;top:24px;height:var(--ph)} .mgrid span{position:absolute;left:0;right:0;border-top:1px solid var(--line)} .mgrid em{position:absolute;right:100%;top:-.75em;margin-right:8px;font-style:normal;font-size:12px;line-height:1.5;color:var(--muted);white-space:nowrap}
+.mcols{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.mc{border:0;background:transparent;padding:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;min-width:0;border-radius:6px} .mc u{text-decoration:none} .mc.sel{background:color-mix(in srgb,var(--muted) 12%,transparent)} @media (hover:hover){button.mc:hover{background:color-mix(in srgb,var(--muted) 12%,transparent)}}
+.mp{position:relative;height:var(--ph);width:min(26px,62%);display:flex;flex-direction:column;justify-content:flex-end}
+/* 色のさかいの2pxは棒の中でとる（外に足すと、棒の高さが金額とずれる） */
+.mp i{display:block;min-height:2px;flex:0 0 auto} .mp i+i{border-top:2px solid var(--surface)} .mp i.c{background:var(--c-cost)} .mp i.p{background:var(--c-profit)} .mp i.x{background:var(--red)} .mp i:first-of-type{border-radius:4px 4px 0 0}
+.mt{position:absolute;left:50%;transform:translateX(-50%);padding-bottom:2px;white-space:nowrap;font-size:14px;color:var(--ink);line-height:1.4;margin-bottom:0}
+.mc .mm{font-size:14px;font-weight:700;margin-top:6px;line-height:1.4} .mc.empty .mm{color:var(--muted);font-weight:400} .mc .mr{font-size:15px;line-height:1.35} .mc small{font-size:11px;color:var(--muted);line-height:1.4;white-space:nowrap}
+@container (max-width:640px){ .mcols{grid-template-columns:repeat(var(--near),minmax(0,1fr))} .mc.far,.many .mc u{display:none} .many .mc .mt,.many .mc:not(.sel) .mr{visibility:hidden} .many .mc .mr{font-size:12px} .many .mc.sel small,.many .mc small{font-size:10px} .mc:not(.sel) .mt{visibility:hidden} .mc .mr{font-size:13px} .mc .mm{font-size:12px} .mplot{padding-left:50px;--ph:180px} .mgrid{left:50px} .legend em{margin-left:0} }
+/* カードの右上の売上（押すと入れる画面）と、下の粗利 */
+.thead{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.tile-go{border:0;background:transparent;padding:0;text-align:left;min-width:0;flex:1 1 auto;flex-wrap:wrap} .tile-go::after{content:"";position:absolute;inset:-4px 0 0;border-radius:8px} .tile-go:focus-visible{outline:0} .tile-go:focus-visible::after{outline:3px solid var(--accent)}
+.salebtn{position:relative;z-index:1;margin-left:auto;border:1.5px solid var(--c-profit);background:color-mix(in srgb,var(--c-profit) 9%,var(--surface));border-radius:6px;padding:5px 32px 6px 12px;min-height:52px;display:grid;text-align:left;line-height:1.2}
+.salebtn .l{font-size:12px;font-weight:700} .salebtn em{font-style:normal;font-weight:500;color:var(--muted);margin-left:2px} .tile .salebtn b{font-size:24px;white-space:nowrap} .salebtn b small,.tuse b small{font-size:12px;margin-left:2px;color:var(--muted);font-family:"M PLUS 1p",sans-serif}
+.salebtn .pen{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:16px} .salebtn:hover{border-color:var(--amber)} .salebtn .diff{position:absolute;right:6px;top:-11px}
+.salebtn.add{border-style:dashed;border-color:var(--line);background:transparent;min-height:44px;padding:8px 12px;font-size:13px;font-weight:700;color:var(--muted);align-items:center} .salebtn.add:hover{border-color:var(--amber);color:var(--ink)}
+.tile.has{border-top-color:var(--c-profit)}
+.tuse{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px} .tu-row{display:flex;gap:10px;align-items:baseline} .tu-row .lab{font-size:14px;font-weight:700;color:var(--ink)} .tile .tu-row b{font-size:26px} .tu-pct{margin-left:auto;font-size:20px}
+/* 売上を入れる画面 */
+.slist{display:grid;gap:8px} .srow{display:flex;gap:12px;align-items:center;min-height:56px;padding:8px 14px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);text-align:left;width:100%} .srow:hover{border-color:var(--amber)}
+.srow .sn{flex:1;min-width:0;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap} .srow b{font-size:22px} .srow b small{font-size:12px;margin-left:2px;color:var(--muted)} .srow i{font-style:normal;font-size:22px;color:var(--muted)} .sadd{font-size:14px;font-weight:700;color:var(--muted)}
+.smonths{display:grid} .sm{display:grid;grid-template-columns:8.5em 220px minmax(0,1fr);gap:6px 14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .sm.old{grid-template-columns:8.5em minmax(0,1fr);opacity:.7} .sm.old p{margin:0}
+.sm-m{display:grid;line-height:1.35} .sm-m small{font-size:12px;color:var(--muted)} .sm-i{display:flex;gap:6px;align-items:center} .sm-i input{flex:1;min-width:0;text-align:right;font-size:20px;min-height:48px} .sm-i input.dirty{border-color:var(--amber);background:var(--surface2)} .sm-i input.bad{border-color:var(--red)}
+.sm-s{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap} .btn.mini{padding:6px 10px;font-size:13px}
+.chip.auto{border-color:var(--c-profit);color:var(--ink)} .chip.man{background:var(--amber);border-color:var(--amber);color:#14191E}
+.sfoot{position:sticky;bottom:0;background:var(--surface);border-top:2px solid var(--line);margin:0 -22px;padding:12px 22px;display:flex;gap:16px;align-items:center;justify-content:space-between} .sfoot>div{display:grid} .sfoot .l{font-size:13px;color:var(--muted)} .sfoot b{font-size:26px;line-height:1.2} .sfoot b small{font-size:13px;margin-left:2px}
+@media (prefers-reduced-motion:reduce){.livedot::before,.diff{animation:none}}
+/* 工事ごとのグラフの箱 */
+.urichart h4{margin:0}
 .urichart{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;display:grid;gap:10px;min-width:0}
-.urichart h4{margin:0;font-size:14px;color:var(--muted);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} .urichart h4 .hint{color:var(--muted);font-weight:400}
-.urichart .scroll{overflow-x:auto;max-width:100%}
-.urichart svg{display:block} .urichart svg text{font-family:"M PLUS 1p",sans-serif;font-size:12px;fill:var(--muted)}
-.urichart svg text.pct{font-family:Oswald,sans-serif;font-size:13px;font-weight:700;fill:var(--green);paint-order:stroke;stroke:var(--surface);stroke-width:3px} .urichart svg text.pct.minus{fill:var(--red)}
-.urichart svg .grid{stroke:var(--line);stroke-width:1}
 /* たためるグラフ（工事ごと）：見出しの行を押すと、たたむ・ひらく */
 details.fold{padding:0}
 /* 見出しの行は、ひらいているあいだスクロールしても上の帯のすぐ下で止まる（position:sticky。--top-h は js/app.js が上の帯の高さを入れる。12/28 持ち主）
@@ -144,12 +203,13 @@ details.fold>summary .fold-btn{background:var(--amber);border:1.5px solid var(--
 details.fold>summary:hover .fold-btn{filter:brightness(1.08)}
 .fold-hint{margin:12px 18px 0;font-size:13px;color:var(--muted)}
 details.fold>.legend,details.fold>.jrow{margin-left:18px;margin-right:18px} details.fold>.jrow{width:calc(100% - 36px)} details.fold>.legend{margin-top:12px} details.fold>.jrow:last-child{margin-bottom:8px}
-.jrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 64px;gap:4px 12px;align-items:center;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%;min-width:0}
-.jrow:last-child{border-bottom:0} .jrow:hover .jn{color:var(--accent)}
-.jrow .jn{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .jrow .jn small{color:var(--muted);font-weight:500;margin-left:6px;font-family:Oswald,sans-serif}
-.jbars{display:grid;gap:3px;min-width:0} .jbars i{display:block;height:10px;border-radius:2px;min-width:2px} .jbars i.u{background:var(--blue)} .jbars i.c{background:var(--accent)}
-.jrow .jp{font-size:20px;text-align:right}
-.jrow .jv{grid-column:1/-1;font-size:12px;color:var(--muted);font-weight:500}
+.jrow,.jhd{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,2fr) 118px 118px 64px;gap:4px 16px;align-items:center}
+.jhd{margin:8px 18px 0;padding-bottom:4px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)} .jhd .r{text-align:right}
+.jrow{padding:10px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%;min-width:0;min-height:52px}
+.jrow:last-child{border-bottom:0} .jrow:hover{background:color-mix(in srgb,var(--muted) 9%,transparent)}
+.jrow .jn{display:grid;line-height:1.35;min-width:0} .jrow .jn b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .jrow .jn small{color:var(--muted);font-weight:500;font-family:Oswald,sans-serif}
+.jbar{display:flex;gap:2px;height:16px;min-width:0} .jbar i{display:block;min-width:0} .jbar i:last-child{border-radius:0 4px 4px 0} .jbar .c{background:var(--c-cost)} .jbar .p{background:var(--c-profit)} .jbar .x{background:var(--red)}
+.jm{text-align:right;font-size:17px} .jm em{display:none;font-style:normal} .jp{font-size:21px;text-align:right}
 
 /* 右から出る画面 */
 .overlay{position:fixed;inset:0;background:rgba(5,8,11,.55);z-index:20;display:none}.overlay.open{display:block}
@@ -194,6 +254,7 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
 .ratehist .rh b{font-family:Oswald,sans-serif}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:10px 18px;border-radius:8px;font-weight:700;z-index:30;box-shadow:var(--shadow)}
+.panel.open~.toast{bottom:112px}
 
 @media (max-width:760px){
   /* 左右にゆれないように（11/6 持ち主）：数字の箱が画面よりはみ出さないようにする */
@@ -232,6 +293,11 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
   /* スマホ：▼・見出し・件数・ボタンを1段に（消すと ▼ だけの行ができて間のびする） */
   details.fold>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 8px} details.fold>summary h4{display:contents;line-height:1.35} .fold-hint{margin:10px 12px 0} details.fold>summary .fold-btn{padding:8px 12px}
   .urichart{padding:12px 12px} details.fold{padding:0} details.fold>summary{padding:8px 12px} details.fold>summary h4{font-size:15px} details.fold>.legend,details.fold>.jrow{margin-left:12px;margin-right:12px} details.fold>.jrow{width:calc(100% - 24px)}
-  .jrow{grid-template-columns:minmax(0,1fr) 56px} .jrow .jn{grid-column:1/-1} .jrow .jp{font-size:18px}
+  /* スマホ：名前 → 棒と粗利率 → 売上・粗利 */
+  .jhd{display:none} .jrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 56px;gap:4px 10px} .jrow .jn{grid-column:1/-1} .jrow .jn b{white-space:normal} .jbar{grid-column:1/3} .jp{grid-column:3;grid-row:2;font-size:18px} .jm{grid-row:3;text-align:left;font-size:15px} .jm em{display:inline;font-family:"M PLUS 1p",sans-serif;font-size:12px;font-weight:500;color:var(--muted);margin-right:4px}
+  /* スマホ：売上と粗利の帯は、たてに。売上・粗利を大きく、原価は1行 */
+  .uhero,.mchart{padding:14px} .uh-eq{grid-template-columns:auto minmax(0,1fr);gap:4px 10px} .uh-eq>div{grid-column:2} .uh-eq>.u-sale{grid-column:1/-1} .uh-eq>i{font-size:22px;grid-column:1} .uh-eq b{font-size:38px} .uh-eq .u-cost b{font-size:24px;line-height:1.3} .uh-top{display:contents} .uh-top .sp{display:none} .uhero{gap:8px} .uh-when{margin-top:-8px} .uh-edit{order:1;width:100%} .uh-how{order:2}
+  .mread{gap:6px 18px;padding:10px 12px} .mread .when{flex:1 1 100%;display:flex;gap:8px;align-items:baseline} .mread span b{font-size:18px}
+  .sm{grid-template-columns:7em minmax(0,1fr)} .sm-s{grid-column:1/-1} .sfoot{margin:0 -22px}
   .top h1 small{display:none}
 }
