@@ -479,10 +479,6 @@ function renderHome() {
   swapHTML($("#homeUri"), heroHTML(t, {
     key: `home:${PERIOD}`, title: "売上と粗利", when: periodText(), edit: "",
     saleSub: `${who}の分`, costLab: "原価（左の売上の分だけ）",
-    warn: t.has && on.length < vs.filter(x => x.v.has || x.v.mada).length ? [`売上が入っているのは <b>${who}</b> だけです。ほかのお客さんは、カードの「＋ 売上を入れる」から入れると、ここに足されます。`] : [],
-    notes: ["売上が入っているお客さんの分だけで、売上と原価をくらべています。売上がまだのお客さんの原価を引くと、粗利が本当より小さく見えるためです。",
-      "注番なし・固定の注番（工場など）の原価は、どのお客さんの分でもないので、粗利から引いていません。下の「原価の合計」には入っています。",
-      "それぞれのお客さんの数え方は、カードを開くと見られます。"],
   }));
   wireUriage($("#homeUri"));
   $("#homeBig").innerHTML = big3(sumOf(LIST), LIST.length);
