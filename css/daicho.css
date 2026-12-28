@@ -183,6 +183,13 @@ td.plus{color:var(--green)} td.minus{color:var(--red)}
 .smonths{display:grid} .sm{display:grid;grid-template-columns:8.5em 220px minmax(0,1fr);gap:6px 14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .sm.old{grid-template-columns:8.5em minmax(0,1fr);opacity:.7} .sm.old p{margin:0}
 .sm-m{display:grid;line-height:1.35} .sm-m small{font-size:12px;color:var(--muted)} .sm-i{display:flex;gap:6px;align-items:center} .sm-i input{flex:1;min-width:0;text-align:right;font-size:20px;min-height:48px} .sm-i input.dirty{border-color:var(--amber);background:var(--surface2)} .sm-i input.bad{border-color:var(--red)}
 .sm-s{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap} .btn.mini{padding:6px 10px;font-size:13px}
+/* 請求の中身・たしかめる請求・1件たす（12/29） */
+.sm-d{grid-column:1/-1;list-style:none;margin:0;padding:0;display:grid;gap:4px} .sm-d li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;background:var(--surface2);border-radius:6px;padding:6px 6px 6px 12px;font-size:14px} .sm-d small{display:block;font-size:12px;color:var(--muted)}
+.uh-edit .todo{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:99px;background:#14191E;color:#fff;font-size:13px;font-weight:700}
+.chk>summary,.addb>summary{cursor:pointer;font-weight:700;min-height:48px;display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap} .chk>summary::before,.addb>summary::before{content:"▸";color:var(--muted)} .chk[open]>summary::before,.addb[open]>summary::before{content:"▾"}
+.chk{border:1.5px solid var(--amber);border-radius:8px;padding:0 14px;margin-bottom:14px} .addb{border-bottom:1px solid var(--line);margin-bottom:12px}
+.ck{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)} .ck-t{display:grid;gap:2px} .ck-t small{font-size:13px;color:var(--muted)} .ck .err,.addb .err{margin:0} .ck .err:empty,.addb .err:empty{display:none}
+.ck-i,.ab{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .ck-i select,.ab select{width:auto;max-width:100%;min-width:0} .ck-i>*,.ab>*{min-width:0;max-width:100%} .addb,.addb>.ab,.chk,.ck{min-width:0} .ab{padding-bottom:12px} .ab #abT{flex:1 1 220px;min-width:0} .ck-y{display:flex;gap:6px;align-items:center} .ck-y input{width:9.5em;text-align:right} .ck-y input.bad{border-color:var(--red)}
 .chip.auto{border-color:var(--c-profit);color:var(--ink)} .chip.man{background:var(--amber);border-color:var(--amber);color:#14191E}
 .sfoot{position:sticky;bottom:0;background:var(--surface);border-top:2px solid var(--line);margin:0 -22px;padding:12px 22px;display:flex;gap:16px;align-items:center;justify-content:space-between} .sfoot>div{display:grid} .sfoot .l{font-size:13px;color:var(--muted)} .sfoot b{font-size:26px;line-height:1.2} .sfoot b small{font-size:13px;margin-left:2px}
 @media (prefers-reduced-motion:reduce){.livedot::before,.diff{animation:none}}
@@ -298,6 +305,6 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
   /* スマホ：売上と粗利の帯は、たてに。売上・粗利を大きく、原価は1行 */
   .uhero,.mchart{padding:14px} .uh-eq{grid-template-columns:auto minmax(0,1fr);gap:4px 10px} .uh-eq>div{grid-column:2} .uh-eq>.u-sale{grid-column:1/-1} .uh-eq>i{font-size:22px;grid-column:1} .uh-eq b{font-size:38px} .uh-eq .u-cost b{font-size:24px;line-height:1.3} .uh-top{display:contents} .uh-top .sp{display:none} .uhero{gap:8px} .uh-when{margin-top:-8px} .uh-edit{order:1;width:100%} .uh-how{order:2}
   .mread{gap:6px 18px;padding:10px 12px} .mread .when{flex:1 1 100%;display:flex;gap:8px;align-items:baseline} .mread span b{font-size:18px}
-  .sm{grid-template-columns:7em minmax(0,1fr)} .sm-s{grid-column:1/-1} .sfoot{margin:0 -22px}
+  .sm{grid-template-columns:7em minmax(0,1fr)} .sm-s{grid-column:1/-1} .ab select,.ck-i select{width:100%} .ck-i .ck-y,.ab .ck-y,.ab #abT{flex:1 1 100%} .ck-y input{width:100%;flex:1;min-width:0} .sfoot{margin:0 -22px}
   .top h1 small{display:none}
 }
