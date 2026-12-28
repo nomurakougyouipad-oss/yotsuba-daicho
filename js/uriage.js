@@ -67,7 +67,7 @@ function liveLabel() {
    o … { key:動く数字の名前, title, when:期間の字, edit:押したときに開くお客さん（""＝一覧）, costLab, notes:[説明…] } */
 export function heroHTML(v, o) {
   const btn = `<button class="btn uh-edit" type="button" data-sale="${esc(o.edit || "")}">✎ 売上を入れる${o.todo ? `<span class="todo">たしかめる請求 ${o.todo}件</span>` : ""}</button>`;
-  const head = `<div class="uh-top"><h2>${esc(o.title)}</h2><span class="uh-when">${esc(o.when)}</span>${liveLabel()}<div class="sp"></div>${btn}</div>`;
+  const head = `<div class="uh-top"><h2>${esc(o.title)}</h2>${o.when ? `<span class="uh-when">${esc(o.when)}</span>` : ""}${liveLabel()}<div class="sp"></div>${btn}</div>`;
   if (!v.has) return `<section class="uhero none">${head}<p class="uh-none">この期間の売上は、まだ入っていません。「✎ 売上を入れる」から入れられます。</p></section>`;
   const loss = v.rieki < 0;
   const pc = v.sale ? Math.min(100, Math.max(0, v.cost / v.sale * 100)) : 100;
@@ -76,7 +76,7 @@ export function heroHTML(v, o) {
     <div class="uh-eq">
       ${big("u-sale", "売上", "sale", v.sale, o.saleSub || "")}
       <i aria-hidden="true">−</i>
-      ${big("u-cost", o.costLab || "原価", "cost", v.cost, "労務費＋材料費")}
+      ${big("u-cost", (o.costLab || "原価").replace(/（.*）$/, "<small>$&</small>"), "cost", v.cost, "労務費＋材料費")}
       <i aria-hidden="true">＝</i>
       ${big("u-rieki", loss ? "粗利（赤字）" : "粗利", "rieki", v.rieki, v.pct == null ? "" : `<strong class="pct">売上の ${pctTx(v.pct)}</strong>`)}
     </div>
@@ -164,7 +164,7 @@ export function tileRiekiHTML(v, key, span) {
   const loss = v.rieki < 0, pc = v.sale ? Math.min(100, v.cost / v.sale * 100) : 100;
   return `<div class="tuse"><div class="tu-row"><span class="lab">${loss ? "粗利（赤字）" : "粗利"}</span><b class="num ${loss ? "minus" : "plus"}">${live(key, v.rieki)}<small>円</small></b><span class="tu-pct num">${v.pct == null ? "" : pctTx(v.pct)}</span></div>
     <div class="uh-bar thin" aria-hidden="true"><i class="c" style="flex-grow:${pc}"></i><i class="p" style="flex-grow:${100 - pc}"></i></div>
-    <span class="lab">売上から、${span}原価 ${yen(v.cost)}円 を引いた数字</span></div>`;
+    <span class="lab">${span}原価 ${yen(v.cost)}円 を引いた数字</span></div>`;
 }
 
 /* ---------- 売上を入れる画面（右から出る） ---------- */

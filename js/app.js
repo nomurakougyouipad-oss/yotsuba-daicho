@@ -150,14 +150,13 @@ function showApp(me) {
     <section id="home">
       <div id="homeUri"></div>
       <div class="big3" id="homeBig" style="margin-top:12px"></div>
-      <h2 class="sec-title" style="margin-top:16px">お客さん（注番の頭2文字）を選ぶ</h2>
       <div class="tiles" id="tiles"></div>
     </section>
     <section id="group" hidden>
       <div class="jhead"><h2 id="groupTitle"></h2><div class="sp"></div><button class="btn" id="groupXls" type="button">Excel に出す</button></div>
       <div id="groupUri" style="margin-top:12px"></div>
       <div class="big3" id="groupBig" style="margin-top:12px"></div>
-      <h2 class="sec-title" style="margin-top:16px">区分を選ぶ</h2>
+      <h2 class="sec-title">区分をえらぶ</h2>
       <div class="tiles" id="groupTiles"></div>
     </section>
     <section id="jobs" hidden>
@@ -243,12 +242,12 @@ function big3(t, n) {
   const byPlace = SPLIT === "place";
   const keys = byPlace ? PLACES : GROUPS, vals = byPlace ? t.lp : t.lg;
   return `
-  <div class="big labor"><div class="lab">労務費（日報から）<span class="segmini" role="group" aria-label="内わけの分け方"><button type="button" data-split="group" class="${byPlace ? "" : "on"}" aria-pressed="${!byPlace}">会社ごと</button><button type="button" data-split="place" class="${byPlace ? "on" : ""}" aria-pressed="${byPlace}">工場・現場</button></span></div><div class="val num">${yen(t.labor)}<small>円</small></div>
+  <div class="big labor"><div class="lab"><span>労務費<small>（日報から）</small></span><span class="segmini" role="group" aria-label="内わけの分け方"><button type="button" data-split="group" class="${byPlace ? "" : "on"}" aria-pressed="${!byPlace}">会社ごと</button><button type="button" data-split="place" class="${byPlace ? "on" : ""}" aria-pressed="${byPlace}">工場・現場</button></span></div><div class="val num">${yen(t.labor)}<small>円</small></div>
     <div class="split num">${keys.map(g => `<div><span class="l">${g}</span><b>${yen(vals[g])}<small>円</small></b></div>`).join("")}</div></div>
-  <div class="big mat"><div class="lab">材料費（資材便から）</div><div class="val num">${yen(t.mat)}<small>円</small></div>
-    <div class="split num"><div><span class="l">金額がまだの注文</span><b class="${t.noPrice ? "warn" : ""}">${t.noPrice}<small>件</small></b></div></div></div>
+  <div class="big mat"><div class="lab"><span>材料費<small>（資材便から）</small></span></div><div class="val num">${yen(t.mat)}<small>円</small></div>
+    <div class="split num"><div><span class="l">金額まだの注文</span><b class="${t.noPrice ? "warn" : ""}">${t.noPrice}<small>件</small></b></div></div></div>
   <div class="big total"><div class="lab">原価の合計</div><div class="val num">${yen(t.labor + t.mat)}<small>円</small></div>
-    <div class="split num"><div><span class="l">工事の数</span><b>${n}<small>件</small></b></div><div><span class="l">人工（にんく）</span><b>${nk(t.ninku)}<small>人工</small></b></div></div></div>`;
+    <div class="split num"><div><span class="l">工事の数</span><b>${n}<small>件</small></b></div><div><span class="l">人工<small>（にんく）</small></span><b>${nk(t.ninku)}<small>人工</small></b></div></div></div>`;
 }
 
 /** まとめの中の1つの会社の帯：注番で結びついた請求だけの 売上・原価・粗利 */
@@ -475,11 +474,9 @@ function companyTiles(list) {
 function tileHTML(g, attr, card = null) {
   const v = card && saleView(card, PERIOD), k = card && `t:${PERIOD}:${card.key}`;
   return `<div class="tile ${g.items.every(x => x.closed) && !(v && v.has) ? "idle" : ""} ${v && v.has ? "has" : ""}">
-    <div class="thead"><button class="tile-go tname" type="button" ${attr}>${esc(g.c)}${g.code && g.code !== "固定" && g.code !== "map" ? `<span class="code">${esc(g.code)}</span>` : ""}${g.sub ? `<span class="code">${g.sub.length}つの区分</span>` : ""}</button>${card ? saleBtnHTML(card, v, k + ":sale") : ""}</div>
-    <div class="trows"><div><span class="lab">工事</span><b class="num">${g.items.length}</b></div>
-      <div><span class="lab">労務費＋材料費</span><b class="num tot">${yen(g.t.labor + g.t.mat)}</b></div>
-      <div><span class="lab">金額まだの注文</span><b class="num">${g.t.noPrice || "–"}</b></div></div>
-    ${v ? tileRiekiHTML(v, k + ":rieki", card.link && UC.first ? uriSpan().trim() + "の" : v.byJob ? "請求した工事の" : "") : ""}</div>`;
+    <div class="thead"><button class="tile-go tname" type="button" ${attr}>${esc(g.c)}${g.code && g.code !== "固定" && g.code !== "map" ? ` <span class="code">${esc(g.code)}</span>` : ""}${g.sub ? ` <span class="code">${g.sub.length}つの区分</span>` : ""}</button>${card ? saleBtnHTML(card, v, k + ":sale") : ""}</div>
+    ${v ? tileRiekiHTML(v, k + ":rieki", card.link && UC.first ? uriSpan().trim() + "の" : v.byJob ? "請求した工事の" : "") : ""}
+    <div class="trows"><span>工事 <b class="num">${g.items.length}</b>件</span><span>労務費＋材料費 <b class="num">${yen(g.t.labor + g.t.mat)}</b>円</span>${g.t.noPrice ? `<span class="warn">金額まだ <b class="num">${g.t.noPrice}</b>件</span>` : ""}</div></div>`;
 }
 /** お客さん1つの「売上 − 原価 ＝ 粗利」の帯と、月ごとのグラフ。売上がまだなら、入れるボタンだけ */
 function cardSale(el, card) {
@@ -487,7 +484,7 @@ function cardSale(el, card) {
   const v = saleView(card, PERIOD), link = card.link, kara = v.months.filter(m => m.sale == null && m.cost);
   const nb = card.bills.filter(b => v.months.some(m => m.ym === b.ym && m.manual == null)).length;
   swapHTML(el, heroHTML(v, {
-    key: `c:${PERIOD}:${card.key}`, title: "売上と粗利", when: periodText(), edit: card.key,
+    key: `c:${PERIOD}:${card.key}`, title: "売上と粗利", when: "", edit: card.key,
     saleSub: link ? `請求 ${U.n}件${U.noAmt ? `（金額まだ ${U.noAmt}件）` : ""}${v.nManual ? "・手入力あり" : ""}` : nb ? `請求 ${nb}件${v.nManual ? "・手入力あり" : ""}` : "手入力",
     costLab: link && UC.first ? `原価（${uriSpan().trim()}）` : v.byJob ? "原価（請求した工事の分）" : "原価",
     warn: kara.length ? [`売上が空の月があります：${kara.map(m => `${+m.ym.slice(5)}月（原価 ${yen(m.cost)}円）`).join("・")}`] : [],
@@ -502,14 +499,15 @@ function cardSale(el, card) {
   }) + monthChartHTML(v, PERIOD, link));
   wireUriage(el, v);
 }
+/** お客さんの画面の題：名前を大きく、期間は小さく */
+const titleHTML = name => `${esc(name)}<small>${esc(periodText())}</small>`;
 function gotoJobs(c) { compF = c; seg = "all"; q = ""; $("#q").value = ""; show("jobs"); }
 
 function renderHome() {
   const arr = companyTiles(LIST), vs = CARDS.map(c => ({ c, v: saleView(c, PERIOD) })), on = vs.filter(x => x.v.has).sort((a, b) => b.v.sale - a.v.sale), t = addUp(vs.map(x => x.v));
-  const names = on.map(x => esc(x.c.c)), who = names.length > 3 ? `${names.slice(0, 3).join("・")} など${names.length}つ` : names.join("・");
   swapHTML($("#homeUri"), heroHTML(t, {
     key: `home:${PERIOD}`, title: "売上と粗利", when: periodText(), edit: "",
-    saleSub: `${who}の分`, costLab: "原価（左の売上の分だけ）", todo: chkBills().length,
+    saleSub: `お客さん ${on.length}つの分`, costLab: "原価（この売上の分）", todo: chkBills().length,
   }));
   wireUriage($("#homeUri"));
   $("#homeBig").innerHTML = big3(sumOf(LIST), LIST.length);
@@ -517,7 +515,10 @@ function renderHome() {
   // この期間に工事はないが、売上はあるお客さん（工事が前の期におわった・注番がない）も、カードを出す
   const seen = new Set(arr.map(g => cardOfTile(g)).filter(Boolean).map(c => c.key));
   const more = on.filter(x => !seen.has(x.c.key)).map(({ c }) => tileHTML({ c: c.c, code: /^[A-Z]{2}$/.test(c.key) ? c.key : "", items: [], t: sumOf([]), sub: null }, c.subs.length ? `data-sale="${esc(c.key)}"` : `data-c="${esc(c.c)}"`, c));
-  $("#tiles").innerHTML = arr.map(g => tileHTML(g, g.sub ? `data-g="${esc(g.c)}"` : `data-c="${esc(g.c)}"`, cardOfTile(g))).concat(more).join("")
+  const has = g => { const c = cardOfTile(g); return !!(c && saleView(c, PERIOD).has); }, one = g => tileHTML(g, g.sub ? `data-g="${esc(g.c)}"` : `data-c="${esc(g.c)}"`, cardOfTile(g));
+  const sec = (t, a) => (a.length ? `<h2 class="sec-title">${t}</h2>${a.join("")}` : "");
+  const ari = arr.filter(has).map(one).concat(more), mada = arr.filter(g => !has(g)).map(one);
+  $("#tiles").innerHTML = sec("お客さんごと", ari) + sec(ari.length ? "そのほか（売上がまだ）" : "お客さんごと", mada)
     || `<div class="empty">${esc(periodText())}の記録はありません</div>`;
   $$("#tiles .tile-go").forEach(b => b.addEventListener("click", () => {
     if (b.dataset.g) { groupF = b.dataset.g; show("group"); } else if (b.dataset.c) gotoJobs(b.dataset.c);
@@ -528,7 +529,7 @@ function renderHome() {
 function renderGroup() {
   const g = companyTiles(LIST).find(x => x.sub && x.c === groupF);
   if (!g) { groupF = null; show("home"); return; }
-  $("#groupTitle").textContent = `${g.c}（${periodText()}）`;
+  $("#groupTitle").innerHTML = titleHTML(g.c);
   cardSale($("#groupUri"), cardOfTile(g));
   $("#groupBig").innerHTML = big3(g.t, g.items.length) + (uriOn() && g.c === LINK ? uriJobChart(UC.jobs, false) : "");
   wireSplit($("#groupBig")); wireCharts($("#groupBig"));
@@ -538,7 +539,7 @@ function renderGroup() {
 
 function renderJobs() {
   const all = LIST.filter(x => x.comp.name === compF);
-  $("#jobsTitle").textContent = `${compF}（${periodText()}）`;
+  $("#jobsTitle").innerHTML = titleHTML(compF);
   $("#jobsXls").hidden = false;
   const tj = sumOf(all), uj = UC.jobs.filter(x => x.comp.name === compF), part = !!groupF;   // part … まとめの中の1つの会社
   cardSale($("#jobsUri"), part ? null : all.length ? cardOfTile({ items: all }) : CARDS.find(c => c.c === compF) || null);
@@ -646,9 +647,9 @@ function openJob(key) {
      <div class="months cutrow"><span class="hint">${getCutV()}日締め</span>${cs.map(c => `<button type="button" data-m="${c}" class="${panelMonth === c ? "on" : ""}">${cutInfo(c).label}</button>`).join("")}</div></div>
    <div class="p-body">
     <div class="sec"><div class="big3">
-      <div class="big labor"><div class="lab">労務費</div><div class="val num" style="font-size:26px">${yen(s.labor)}<small>円</small></div><div class="lab">${nk(s.ninku)} 人工・${hrs(s.hours)} 時間</div></div>
-      <div class="big mat"><div class="lab">材料費</div><div class="val num" style="font-size:26px">${yen(s.mat)}<small>円</small></div><div class="lab ${s.noPrice ? "warn" : ""}">${s.noPrice ? `金額まだ ${s.noPrice}件` : "金額まだ なし"}</div></div>
-      <div class="big total"><div class="lab">原価の合計</div><div class="val num" style="font-size:26px">${yen(s.total)}<small>円</small></div><div class="lab">${panelMonth === "all" ? "工事の全期間" : panelMonth.startsWith("cut:") ? cutText(panelMonth) : ymText(panelMonth) + "の分"}</div></div>
+      <div class="big labor"><div class="lab">労務費</div><div class="val num">${yen(s.labor)}<small>円</small></div><div class="lab">${nk(s.ninku)} 人工・${hrs(s.hours)} 時間</div></div>
+      <div class="big mat"><div class="lab">材料費</div><div class="val num">${yen(s.mat)}<small>円</small></div><div class="lab ${s.noPrice ? "warn" : ""}">${s.noPrice ? `金額まだ ${s.noPrice}件` : "金額まだ なし"}</div></div>
+      <div class="big total"><div class="lab">原価の合計</div><div class="val num">${yen(s.total)}<small>円</small></div><div class="lab">${panelMonth === "all" ? "工事の全期間" : panelMonth.startsWith("cut:") ? cutText(panelMonth) : ymText(panelMonth) + "の分"}</div></div>
     </div></div>
     ${uriSec}
     <div class="sec"><h4>労務費の内わけ <span class="hint">会社の区分ごと</span></h4>
