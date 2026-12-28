@@ -130,6 +130,14 @@ td.plus{color:var(--green)} td.minus{color:var(--red)}
 .urichart svg{display:block} .urichart svg text{font-family:"M PLUS 1p",sans-serif;font-size:12px;fill:var(--muted)}
 .urichart svg text.pct{font-family:Oswald,sans-serif;font-size:13px;font-weight:700;fill:var(--green);paint-order:stroke;stroke:var(--surface);stroke-width:3px} .urichart svg text.pct.minus{fill:var(--red)}
 .urichart svg .grid{stroke:var(--line);stroke-width:1}
+/* たためるグラフ（工事ごと）：見出しの行を押すと、たたむ・ひらく */
+details.fold>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-height:44px;margin:-4px 0}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::before{content:"▶";font-size:12px;color:var(--muted);flex:0 0 auto} details.fold[open]>summary::before{content:"▼"}
+details.fold>summary h4{flex:1 1 auto} details.fold>summary .n{font-family:Oswald,sans-serif;font-size:14px;color:var(--ink)}
+details.fold>summary .fold-btn{border:1.5px solid var(--line);border-radius:6px;padding:4px 12px;font-size:13px;font-weight:700;color:var(--muted);background:var(--surface)}
+details.fold>summary:hover .fold-btn{border-color:var(--amber);color:var(--ink)}
+details.fold:not([open])>summary .hint{display:none}
 .jrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 64px;gap:4px 12px;align-items:center;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%;min-width:0}
 .jrow:last-child{border-bottom:0} .jrow:hover .jn{color:var(--accent)}
 .jrow .jn{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .jrow .jn small{color:var(--muted);font-weight:500;margin-left:6px;font-family:Oswald,sans-serif}
@@ -216,6 +224,7 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
   .job .c-uri{order:7;grid-column:1/-1;border-top:1px dashed var(--line);padding-top:6px}
   .uriband{grid-template-columns:1fr} .uriband b{font-size:26px}
   .urichart{padding:12px 12px}
+  details.fold>summary{flex-wrap:nowrap} details.fold>summary h4{flex:1 1 0;min-width:0}   /* ▼・見出し・ボタンを1行に */
   .jrow{grid-template-columns:minmax(0,1fr) 56px} .jrow .jn{grid-column:1/-1} .jrow .jp{font-size:18px}
   .top h1 small{display:none}
 }

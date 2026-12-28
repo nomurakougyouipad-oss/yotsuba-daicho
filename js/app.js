@@ -272,20 +272,29 @@ function uriMonthChart() {
     <div class="legend"><span style="--c:var(--blue)">請求</span><span style="--c:var(--accent)">原価（労務費＋材料費）</span><span style="--c:var(--green)">粗利率（線・％）</span></div>
     <div class="scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="締め月ごとの請求・原価・粗利率">${grid}${bars}${line}${dots}</svg></div></div>`;
 }
+// 工事ごとのグラフは、たためる（▼／▶）。たたんだかどうかは、このブラウザで覚える（12/28 持ち主）
+let JOBCHART_OPEN = true;
+try { if (localStorage.getItem("daicho-jobchart") === "closed") JOBCHART_OPEN = false; } catch (err) { }
 function uriJobChart(items, sub) {
   const jobs = items.filter(x => x.uriN).sort((a, b) => b.uri - a.uri);
   if (!jobs.length) return "";
   const max = Math.max(1, ...jobs.map(x => Math.max(x.uri, x.uriCost)));
-  return `<div class="urichart"><h4>工事ごとの 請求・原価・粗利率 <span class="hint">請求の大きい順。注番や件名で結びついた工事だけ${sub ? "" : "（結びつかない請求は入っていません）"}。押すとくわしく</span></h4>
+  return `<details class="urichart fold" id="jobChart" ${JOBCHART_OPEN ? "open" : ""}><summary><h4>工事ごとの 請求・原価・粗利率 <span class="n">${jobs.length}件</span><span class="hint">請求の大きい順。注番や件名で結びついた工事だけ${sub ? "" : "（結びつかない請求は入っていません）"}。押すとくわしく</span></h4><span class="fold-btn">${JOBCHART_OPEN ? "たたむ" : "ひらく"}</span></summary>
     <div class="legend"><span style="--c:var(--blue)">請求</span><span style="--c:var(--accent)">原価${jobs.some(x => x.uriKeys.length) ? "（同じ請求に入る工事の分もふくむ）" : ""}</span></div>
     ${jobs.map(x => { const pct = x.uri ? Math.round(x.rieki / x.uri * 100) : null; return `<button class="jrow" type="button" data-k="${esc(x.key)}">
       <div class="jn">${esc(x.name)}${x.no ? `<small>${esc(x.no)}</small>` : ""}</div>
       <div class="jbars"><i class="u" style="width:${x.uri / max * 100}%" title="請求 ${yen(x.uri)}円"></i><i class="c" style="width:${x.uriCost / max * 100}%" title="原価 ${yen(x.uriCost)}円"></i></div>
       <div class="jp num ${pct == null ? "muted" : pct < 0 ? "minus" : "plus"}">${pct == null ? "—" : pct + "%"}</div>
-      <div class="jv num">請求 ${yen(x.uri)}円 ・ 原価 ${yen(x.uriCost)}円 ・ 粗利 ${x.rieki < 0 ? "−" : ""}${yen(Math.abs(x.rieki))}円</div></button>`; }).join("")}</div>`;
+      <div class="jv num">請求 ${yen(x.uri)}円 ・ 原価 ${yen(x.uriCost)}円 ・ 粗利 ${x.rieki < 0 ? "−" : ""}${yen(Math.abs(x.rieki))}円</div></button>`; }).join("")}</details>`;
 }
 function wireCharts(el) {
   $$(".jrow[data-k]", el).forEach(b => b.addEventListener("click", () => { panelMonth = "all"; openJob(b.dataset.k); }));
+  const d = $("#jobChart", el);
+  if (d) d.addEventListener("toggle", () => {
+    JOBCHART_OPEN = d.open;
+    $(".fold-btn", d).textContent = d.open ? "たたむ" : "ひらく";
+    try { localStorage.setItem("daicho-jobchart", d.open ? "open" : "closed"); } catch (err) { }
+  });
 }
 
 let LIST = [];
