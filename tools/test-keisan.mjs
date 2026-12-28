@@ -1,6 +1,6 @@
 // 計算のたしかめ（ブラウザも Firebase もいらない）：node tools/test-keisan.mjs
 // 「OK」が並べばよい。「NG」が出たら js/keisan.js を直す
-import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri } from "../js/keisan.js";
+import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth } from "../js/keisan.js";
 
 let bad = 0;
 const eq = (name, got, want) => {
@@ -213,6 +213,21 @@ eq("月がこわれていたら入らない", jutyuInPeriod("", "2026-11"), fals
   attachUri(list5, su4, card4, "見本のお客さん");
   eq("同じお客さんのカードの同じ番号には、のせる", list5.map(x => x.uriN), [0, 1]);
   eq("どのカードか分からなければ、同じ番号でもつながない", attachUri([mk("CC26031", "CC26031", 10)], su4, card4).linkedN, 0);
+}
+
+// 15) 締め月ごとの請求・原価（粗利率のグラフ用。12/28）
+{
+  const t = rateTable(null);
+  const items = [
+    { s: { rows: [{ d: "2026-10-25", h: { 平日工場: 8 } }, { d: "2026-11-20", h: { 平日工場: 4 } }, { d: "2026-11-21", h: { 平日工場: 2 } }], ords: [{ orderedAt: Date.parse("2026-11-05"), seikyu: 10000 }] } },
+    { s: { rows: [], ords: [{ orderedAt: Date.parse("2026-12-01"), nouhin: 3000 }] } },
+  ];
+  const bills = [{ month: "2026-11", yen: 100000 }, { month: "2026-12", yen: 2000 }, { month: "", yen: 999 }];
+  const m = uriByMonth(items, bills, 20, t, "ordered");
+  eq("月の順にならぶ（10/25・11/20 は 11月、11/21 は 12月）", m.map(x => x.ym), ["2026-11", "2026-12"]);
+  eq("11月：請求 100,000・原価 (8+4)×2500＋10,000", [m[0].uri, m[0].cost, m[0].rieki, m[0].pct], [100000, 40000, 60000, 60]);
+  eq("12月：請求 2,000・原価 2×2500＋3,000 → 赤字", [m[1].uri, m[1].cost, m[1].pct], [2000, 8000, -300]);
+  eq("請求がない月は粗利率 null", uriByMonth([{ s: { rows: [{ d: "2026-09-01", h: { 平日工場: 1 } }], ords: [] } }], [], 20, t, "ordered")[0].pct, null);
 }
 
 console.log(bad ? `\nNG が ${bad} こあります` : "\nぜんぶ OK");

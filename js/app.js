@@ -7,7 +7,7 @@ import { db, watchConnected } from "./firebase.js";
 import { watchNippo } from "./nippo.js";
 import { watchOrders, watchCommon, watchDaicho } from "./zairyo.js";
 import { watchJutyu } from "./jutyu.js";
-import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, attachUri, CHUBAN_RE } from "./keisan.js";
+import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, attachUri, CHUBAN_RE, uriByMonth } from "./keisan.js";
 import { openSettei, repaintSettei } from "./settei.js";
 
 initTheme();
@@ -246,6 +246,51 @@ function uriBand(uri, n, cost, noAmt, sub) {
     <p class="hint">${sub ? "この会社の注番に結びついた請求だけです。お客さんぜんたいの請求は、1つ上のカードで。" : `請求は締め日の月（21日〜20日）で数えています。注番や件名に結びついた請求 ${UL.linkedN}件・結びつかない請求 ${UL.unlinkedN}件（${yen(UL.unlinkedYen)}円）。${U.oldN ? `<b>日報がはじまる前（${ymText(uriFrom())}より前）の請求 ${U.oldN}件（${yen(U.oldYen)}円）は、原価がないので入れていません。</b>` : ""}`}</p></div>`;
 }
 
+/* ---------- 粗利率のグラフ（12/28 持ち主：請求アプリのお客さんのカードの、帯のすぐ下） ----------
+   全体＝締め月ごとの請求・原価の棒と粗利率の線（SVG）。工事別＝1工事1行の横棒（請求・原価）と粗利率。請求の大きい順 */
+const JUTYU_CUT = 20;   // 請求アプリの締め日（20日締め）。台帳の締め日の設定とは別
+function uriMonthChart() {
+  // 原価は、見ている期間で切らずに締め月ぴったりで数える（今期は 11/1 からだが、請求の11月分は 10/21 から。期間で切ると 10/21〜31 の原価がぬける）
+  const v = PERIOD === "all" ? { tiles: TILES, link: LINK } : uriView("all");
+  const card = v.tiles.find(g => g.c === LINK) || v.tiles.find(g => g.c === v.link), from = uriFrom();
+  const data = uriByMonth(card ? card.items : [], U.bills, JUTYU_CUT, opts().rates, opts().matDate).filter(d => jutyuInPeriod(d.ym, PERIOD, KM()) && d.ym >= from);
+  if (!data.length) return "";
+  const n = data.length, cw = 76, left = 56, top = 30, bh = 150, base = top + bh, W = left + n * cw + 12, H = base + 40;
+  const maxY = Math.max(1, ...data.map(d => Math.max(d.uri, d.cost)));
+  const yOf = v => base - Math.max(0, v) / maxY * bh;
+  const pctY = p => base - (Math.max(-25, Math.min(100, p)) + 25) / 125 * bh;
+  const man = v => (v >= 100000000 ? `${Math.round(v / 1000000) / 100}億` : `${Math.round(v / 10000).toLocaleString("ja-JP")}万`);
+  const grid = [0, 0.5, 1].map(k => `<line x1="${left}" x2="${W - 12}" y1="${yOf(maxY * k)}" y2="${yOf(maxY * k)}" class="grid"/><text x="${left - 6}" y="${yOf(maxY * k) + 4}" text-anchor="end" class="ax">${man(maxY * k)}</text>`).join("");
+  let lastY = "";
+  const bars = data.map((d, i) => {
+    const x = left + i * cw, y = d.ym.slice(0, 4), showY = y !== lastY; lastY = y;
+    return `<g><rect x="${x + 10}" y="${yOf(d.uri)}" width="24" height="${base - yOf(d.uri)}" fill="var(--blue)" rx="2"><title>請求 ${yen(d.uri)}円</title></rect>
+      <rect x="${x + 40}" y="${yOf(d.cost)}" width="24" height="${base - yOf(d.cost)}" fill="var(--accent)" rx="2"><title>原価 ${yen(d.cost)}円</title></rect>
+      <text x="${x + cw / 2}" y="${base + 17}" text-anchor="middle" class="ax">${+d.ym.slice(5)}月</text>${showY ? `<text x="${x + cw / 2}" y="${base + 32}" text-anchor="middle" class="ax">${y}年</text>` : ""}</g>`;
+  }).join("");
+  const pts = data.map((d, i) => (d.pct == null ? null : [left + i * cw + cw / 2, pctY(d.pct), d.pct, d])).filter(Boolean);
+  const line = pts.length > 1 ? `<polyline points="${pts.map(p => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="var(--green)" stroke-width="2.5"/>` : "";
+  const dots = pts.map(p => `<g><circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="${p[2] < 0 ? "var(--red)" : "var(--green)"}"><title>粗利 ${p[3].rieki < 0 ? "−" : ""}${yen(Math.abs(p[3].rieki))}円</title></circle><text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" class="pct ${p[2] < 0 ? "minus" : ""}">${p[2]}%</text></g>`).join("");
+  return `<div class="urichart"><h4>締め月ごとの 請求・原価・粗利率 <span class="hint">請求も原価も20日締め（前の月の21日〜20日）で数えるので、上の帯の合計とは少しちがいます${data[0].ym === from ? `。${ymText(from)}は日報がはじまった月なので、原価が少なめに出ます` : ""}</span></h4>
+    <div class="legend"><span style="--c:var(--blue)">請求</span><span style="--c:var(--accent)">原価（労務費＋材料費）</span><span style="--c:var(--green)">粗利率（線・％）</span></div>
+    <div class="scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="締め月ごとの請求・原価・粗利率">${grid}${bars}${line}${dots}</svg></div></div>`;
+}
+function uriJobChart(items, sub) {
+  const jobs = items.filter(x => x.uriN).sort((a, b) => b.uri - a.uri);
+  if (!jobs.length) return "";
+  const max = Math.max(1, ...jobs.map(x => Math.max(x.uri, x.uriCost)));
+  return `<div class="urichart"><h4>工事ごとの 請求・原価・粗利率 <span class="hint">請求の大きい順。注番や件名で結びついた工事だけ${sub ? "" : "（結びつかない請求は入っていません）"}。押すとくわしく</span></h4>
+    <div class="legend"><span style="--c:var(--blue)">請求</span><span style="--c:var(--accent)">原価${jobs.some(x => x.uriKeys.length) ? "（同じ請求に入る工事の分もふくむ）" : ""}</span></div>
+    ${jobs.map(x => { const pct = x.uri ? Math.round(x.rieki / x.uri * 100) : null; return `<button class="jrow" type="button" data-k="${esc(x.key)}">
+      <div class="jn">${esc(x.name)}${x.no ? `<small>${esc(x.no)}</small>` : ""}</div>
+      <div class="jbars"><i class="u" style="width:${x.uri / max * 100}%" title="請求 ${yen(x.uri)}円"></i><i class="c" style="width:${x.uriCost / max * 100}%" title="原価 ${yen(x.uriCost)}円"></i></div>
+      <div class="jp num ${pct == null ? "muted" : pct < 0 ? "minus" : "plus"}">${pct == null ? "—" : pct + "%"}</div>
+      <div class="jv num">請求 ${yen(x.uri)}円 ・ 原価 ${yen(x.uriCost)}円 ・ 粗利 ${x.rieki < 0 ? "−" : ""}${yen(Math.abs(x.rieki))}円</div></button>`; }).join("")}</div>`;
+}
+function wireCharts(el) {
+  $$(".jrow[data-k]", el).forEach(b => b.addEventListener("click", () => { panelMonth = "all"; openJob(b.dataset.k); }));
+}
+
 let LIST = [];
 /* ---------- 請求アプリの売上（12/28 持ち主）----------
    U … いま見ている期間の請求のまとめ（jutyuSum）。UL … 結びついた・結びつかない請求の合計（attachUri）
@@ -360,8 +405,8 @@ function renderGroup() {
   const g = companyTiles(LIST).find(x => x.sub && x.c === groupF);
   if (!g) { groupF = null; show("home"); return; }
   $("#groupTitle").textContent = `${g.c}（${periodText()}）`;
-  $("#groupBig").innerHTML = big3(g.t, g.items.length) + (uriOn() && g.c === LINK ? uriBand(U.total, U.n, g.t.labor + g.t.mat, U.noAmt, false) : "");
-  wireSplit($("#groupBig"));
+  $("#groupBig").innerHTML = big3(g.t, g.items.length) + (uriOn() && g.c === LINK ? uriBand(U.total, U.n, g.t.labor + g.t.mat, U.noAmt, false) + uriMonthChart() + uriJobChart(g.items, false) : "");
+  wireSplit($("#groupBig")); wireCharts($("#groupBig"));
   $("#groupTiles").innerHTML = g.sub.map(x => tileHTML(x, `data-c="${esc(x.c)}"`)).join("");
   $$("#groupTiles .tile").forEach(b => b.addEventListener("click", () => gotoJobs(b.dataset.c)));
 }
@@ -371,9 +416,9 @@ function renderJobs() {
   $("#jobsTitle").textContent = `${compF}（${periodText()}）`;
   $("#jobsXls").hidden = false;
   const tj = sumOf(all);
-  $("#jobsBig").innerHTML = big3(tj, all.length) + (isWholeLink() ? uriBand(U.total, U.n, tj.labor + tj.mat, U.noAmt, false)
-    : uriOn() && inLink(compF) ? uriBand(all.reduce((a, x) => a + x.uri, 0), all.reduce((a, x) => a + x.uriN, 0), all.reduce((a, x) => a + (x.uriN ? x.uriCost : 0), 0), 0, true) : "");
-  wireSplit($("#jobsBig"));
+  $("#jobsBig").innerHTML = big3(tj, all.length) + (isWholeLink() ? uriBand(U.total, U.n, tj.labor + tj.mat, U.noAmt, false) + uriMonthChart() + uriJobChart(all, false)
+    : uriOn() && inLink(compF) ? uriBand(all.reduce((a, x) => a + x.uri, 0), all.reduce((a, x) => a + x.uriN, 0), all.reduce((a, x) => a + (x.uriN ? x.uriCost : 0), 0), 0, true) + uriJobChart(all, true) : "");
+  wireSplit($("#jobsBig")); wireCharts($("#jobsBig"));
   const c = { open: all.filter(x => !x.closed).length, closed: all.filter(x => x.closed).length, all: all.length };
   if (seg === "open" && !c.open && c.closed) seg = "all";
   $("#seg").innerHTML = [["open", "動いている", c.open], ["closed", "おわった", c.closed], ["all", "すべて", c.all]]

@@ -365,6 +365,21 @@ export function attachUri(list, sum, cardOf = () => "", card = null) {
   return r;
 }
 
+/** 締め月ごとの 請求・原価（グラフ用。12/28 持ち主：粗利率のグラフ）
+ *  items … 工事の一覧（x.s.rows・x.s.ords は見ている期間でしぼってある）、bills … jutyuSum の bills、cutDay … 締め日（請求アプリは 20）
+ *  → [{ ym, uri, cost, rieki, pct }]（月の順。pct＝粗利率 %、請求がない月は null） */
+export function uriByMonth(items, bills, cutDay, rates, matDate) {
+  const m = {};
+  const at = ym => (m[ym] = m[ym] || { ym, uri: 0, cost: 0 });
+  for (const b of bills || []) if (/^\d{4}-\d{2}$/.test(String(b.month || ""))) at(b.month).uri += b.yen;
+  for (const x of items || []) {
+    for (const r of x.s.rows) { const ym = cutMonthOf(r.d, cutDay); if (ym) at(ym).cost += laborOf(r, rateFor(rates, r.d)); }
+    for (const o of x.s.ords) { const ym = cutMonthOf(orderDate(o, matDate), cutDay); if (ym) at(ym).cost += cost(o) || 0; }
+  }
+  return Object.values(m).sort((a, b) => a.ym.localeCompare(b.ym))
+    .map(v => ({ ...v, rieki: v.uri - v.cost, pct: v.uri ? Math.round((v.uri - v.cost) / v.uri * 100) : null }));
+}
+
 /** 記録のある期（新しい順）["fy:2027","fy:2026"…] */
 export function fiscalYearsOf(rows, orders, matDate, km = DEFAULT_KESSAN_MONTH) {
   const s = new Set();

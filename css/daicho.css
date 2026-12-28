@@ -123,6 +123,19 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .list.uri .job{grid-template-columns:3.4fr 1fr 1.8fr 1.5fr 1.5fr 1.6fr 1.9fr 2fr}
 .cell .sub.plus{color:var(--green);font-weight:700} .cell .sub.minus{color:var(--red);font-weight:700}
 td.plus{color:var(--green)} td.minus{color:var(--red)}
+/* 粗利率のグラフ（12/28 持ち主）：全体＝締め月ごとの棒と線（SVG。せまい画面は横にスクロール）、工事別＝横棒 */
+.urichart{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 18px;display:grid;gap:10px;min-width:0}
+.urichart h4{margin:0;font-size:14px;color:var(--muted);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} .urichart h4 .hint{color:var(--muted);font-weight:400}
+.urichart .scroll{overflow-x:auto;max-width:100%}
+.urichart svg{display:block} .urichart svg text{font-family:"M PLUS 1p",sans-serif;font-size:12px;fill:var(--muted)}
+.urichart svg text.pct{font-family:Oswald,sans-serif;font-size:13px;font-weight:700;fill:var(--green);paint-order:stroke;stroke:var(--surface);stroke-width:3px} .urichart svg text.pct.minus{fill:var(--red)}
+.urichart svg .grid{stroke:var(--line);stroke-width:1}
+.jrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 64px;gap:4px 12px;align-items:center;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%;min-width:0}
+.jrow:last-child{border-bottom:0} .jrow:hover .jn{color:var(--accent)}
+.jrow .jn{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .jrow .jn small{color:var(--muted);font-weight:500;margin-left:6px;font-family:Oswald,sans-serif}
+.jbars{display:grid;gap:3px;min-width:0} .jbars i{display:block;height:10px;border-radius:2px;min-width:2px} .jbars i.u{background:var(--blue)} .jbars i.c{background:var(--accent)}
+.jrow .jp{font-size:20px;text-align:right}
+.jrow .jv{grid-column:1/-1;font-size:12px;color:var(--muted);font-weight:500}
 
 /* 右から出る画面 */
 .overlay{position:fixed;inset:0;background:rgba(5,8,11,.55);z-index:20;display:none}.overlay.open{display:block}
@@ -202,5 +215,7 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
   .list.uri .job{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .job .c-uri{order:7;grid-column:1/-1;border-top:1px dashed var(--line);padding-top:6px}
   .uriband{grid-template-columns:1fr} .uriband b{font-size:26px}
+  .urichart{padding:12px 12px}
+  .jrow{grid-template-columns:minmax(0,1fr) 56px} .jrow .jn{grid-column:1/-1} .jrow .jp{font-size:18px}
   .top h1 small{display:none}
 }
