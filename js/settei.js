@@ -5,7 +5,7 @@ import { db, call } from "./firebase.js";
 import { $, $$, esc, yen, openPanel, closePanel, setOnPanelClose, toast } from "./common.js";
 import { myUid, errorText } from "./touroku.js";
 import { KINDS, DEFAULT_RATE, DEFAULT_MINUS, URI_CATS, rateTable, fillKinds } from "./keisan.js";
-import { getCut, setCut, getUri, setUri, getGroupMap, setGroupMap, groupChoices, addGroupName } from "./app.js";
+import { getCut, setCut, getUri, setUri, getGroupMap, setGroupMap, groupChoices, addGroupName, linkInfo } from "./app.js";
 
 let tab = "rate";
 let LAST = null;   // 開いている設定の画面（Firebase の設定が変わったら描きなおす）
@@ -82,7 +82,15 @@ function paintRate(body, me, D) {
       <div class="field"><select id="kmSel" style="max-width:220px">${Array.from({ length: 12 }, (_, i) => i + 1).map(m => `<option value="${m}" ${(Number(D.daicho && D.daicho.settei && D.daicho.settei.kessanMonth) || 10) === m ? "selected" : ""}>${m}月決算（${m === 12 ? 1 : m + 1}月〜${m}月）</option>`).join("")}</select></div></div>
     <div class="sec"><h4>お客さんに送る表の単価（売り） <span class="hint">「Excel に出す」の「送る用」の金額に使います。上の労務費（原価）の単価とは別です</span></h4>
       <div class="rates" id="uriRates">${URI_CATS.map(([c, kinds]) => `<label for="u_${c}">${c} <span class="hint">${kinds.join("・")}</span></label><input class="inp num" id="u_${c}" data-u="${c}" inputmode="numeric" value="${getUri()[c]}">`).join("")}</div>
-      <p class="hint">入れたらすぐ覚えます（全部の端末で同じ）。ふつうは遅刻・早退を引いた時間です。</p></div>`;
+      <p class="hint">入れたらすぐ覚えます（全部の端末で同じ）。ふつうは遅刻・早退を引いた時間です。</p></div>
+    <div class="sec"><h4>請求アプリ（売上・粗利） <span class="hint">受注の一覧のアプリ（yotsuba-jutyu）を読むだけ。書きません</span></h4>
+      ${(() => { const li = linkInfo(); return li.err === "perm" ? '<p class="err">読む許可がまだです。売上・粗利は出ません。</p>'
+        : li.err ? `<p class="err">読めません：${esc(li.err)}</p>`
+        : !li.loaded ? '<p class="muted">読んでいます…</p>'
+        : !li.rows ? '<p class="muted">請求アプリに請求がまだありません。</p>'
+        : li.card ? `<p>請求 <b class="num">${li.rows}</b>件を読めています。売上・粗利は「<b>${esc(li.card)}</b>」のカードに出ます（請求アプリの注番の頭2文字から自動で決めます。設定はいりません）。</p>`
+        : '<p class="muted">請求は読めていますが、注番がつながるお客さんのカードが、いま見ている期間にありません。</p>'; })()}
+      <p class="hint">請求は請求アプリの「締め日の月（21日〜20日）」で数えます。注番や件名がつながった請求は工事ごとにも出ます。つながらない請求はお客さんのカードの合計にだけ入ります。日報がはじまる前の月の請求は、原価がないので入れません。</p></div>`;
   $("#rateForm").addEventListener("submit", async e => {
     e.preventDefault();
     const from = $("#rFrom").value, err = $("#rErr"), go = $("#rGo");

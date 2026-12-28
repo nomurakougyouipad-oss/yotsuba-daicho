@@ -111,6 +111,18 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .chip{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700}
 .chip.end{background:var(--green);border-color:var(--green);color:var(--surface);font-size:13px;padding:2px 10px} .chip.free{color:var(--muted)}
 .empty{padding:36px;text-align:center;color:var(--muted);background:var(--surface);border-radius:8px}
+/* 請求と粗利（請求アプリに入っているお客さんのカードだけに出る。12/28 持ち主）：プラスは緑・マイナスは赤 */
+.plus{color:var(--green)} .minus{color:var(--red)}
+.uriband{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--green);border-radius:8px;padding:14px 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.uriband.minus{border-top-color:var(--red)}
+.uriband>div{display:grid;gap:2px;min-width:0}
+.uriband .l{font-size:13px;color:var(--muted)} .uriband b{color:var(--ink);font-size:30px;line-height:1.1;overflow-wrap:anywhere} .uriband .s{font-size:13px;color:var(--muted)}
+.uriband .rieki b{color:var(--green)} .uriband.minus .rieki b{color:var(--red)}
+.uriband .hint{grid-column:1/-1;margin:0}
+.tile{align-content:start} .tile .trows.uri{grid-template-columns:1.5fr 1.5fr;border-top:1px dashed var(--line);padding-top:8px}
+.list.uri .job{grid-template-columns:3.4fr 1fr 1.8fr 1.5fr 1.5fr 1.6fr 1.9fr 2fr}
+.cell .sub.plus{color:var(--green);font-weight:700} .cell .sub.minus{color:var(--red);font-weight:700}
+td.plus{color:var(--green)} td.minus{color:var(--red)}
 
 /* 右から出る画面 */
 .overlay{position:fixed;inset:0;background:rgba(5,8,11,.55);z-index:20;display:none}.overlay.open{display:block}
@@ -187,5 +199,8 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
   .job .c-labor{order:1} .job .c-mat{order:2} .job .c-kojo{order:3} .job .c-genba{order:4} .job .c-nk{order:5} .job .c-total{order:6}
   .job .c-kojo,.job .c-genba{background:var(--ground);border-radius:6px;padding:4px 10px}
   .job .c-total .v{font-size:24px}
+  .list.uri .job{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .job .c-uri{order:7;grid-column:1/-1;border-top:1px dashed var(--line);padding-top:6px}
+  .uriband{grid-template-columns:1fr} .uriband b{font-size:26px}
   .top h1 small{display:none}
 }

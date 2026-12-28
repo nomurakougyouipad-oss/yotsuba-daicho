@@ -291,6 +291,80 @@ export function sumOf(list) {
   return t;
 }
 
+/* ---------- 請求アプリ（yotsuba-jutyu）の売上（12/28 持ち主：台帳に売上と粗利を出す。請求アプリに入っているお客さんの分だけ） ----------
+   rows … 請求アプリの1行 [{ month:"YYYY-MM"（締め日の月。21日〜20日）, ychuban:よつばの注番, nnames:[注番なしの件名…], amount:請求の金額（税抜）, name }]
+   台帳の期間（period）は、請求の「締め日の月」で見る：
+   - "cut:20:2026-11" → month が 2026-11 の請求（締め日が同じなら、ぴったり同じ区切り）
+   - "2026-11"（月）→ month が 2026-11 の請求（10/21〜11/20 の分。月とは少しずれる）
+   - "fy:2026" → month がその期に入る請求、"all" → 全部 */
+export function jutyuInPeriod(month, period, km = DEFAULT_KESSAN_MONTH) {
+  if (period === "all") return true;
+  if (!/^\d{4}-\d{2}$/.test(String(month || ""))) return false;
+  const p = String(period);
+  if (p.startsWith("fy:")) return fiscalYearOf(month + "-01", km) === Number(p.slice(3));
+  if (p.startsWith("cut:")) return p.split(":")[2] === month;
+  return p === month;
+}
+
+/** 期間の中の請求をまとめる → { total:請求の合計, n:件数, noAmt:金額がまだの件数, bills:[{ yen, keys:[工事のキー…] }] }
+ *  keys … その請求に結びつく工事（注番 → その注番、注番なしの件名 → "free:件名"）。結びつかない請求は keys が空
+ *  from … 日報がはじまった月（YYYY-MM）。それより前の請求は、原価がなくて粗利が大きく出すぎるので入れない（12/28 持ち主）。入れなかった分は oldN 件・oldYen 円 */
+export function jutyuSum(rows, period, km = DEFAULT_KESSAN_MONTH, from = "") {
+  const out = { total: 0, n: 0, noAmt: 0, bills: [], oldN: 0, oldYen: 0 };
+  for (const r of rows || []) {
+    if (!jutyuInPeriod(r.month, period, km)) continue;
+    const yen = r.amount == null ? 0 : num(r.amount);
+    if (from && r.month && r.month < from) { out.oldN++; out.oldYen += yen; continue; }
+    if (r.amount == null) out.noAmt++;
+    out.total += yen; out.n++;
+    const keys = [];
+    if (r.ychuban) keys.push(String(r.ychuban));
+    for (const nm of r.nnames || []) if (nm) keys.push("free:" + nm);
+    out.bills.push({ yen, keys, month: r.month, name: r.name || "" });
+  }
+  return out;
+}
+
+/** 請求を工事に結びつける（list の工事に uri などを書きこむ）
+ *  - 請求は、結びつく工事のうち「最初に見つかった工事」（ふつうは注番の工事）に全部のせる：x.uri（請求の合計）・x.uriN（件数）
+ *  - 同じ請求に入るほかの工事（注番なしの件名・同じお客さんのカードで番号（注番の3文字目から）が同じ注番）は「相方」：x.uriTwin＝のせた工事のキー
+ *    請求アプリは、同じ番号の注番（頭2文字ちがい）の日報をまとめて1つの請求の原価にしているので、台帳も同じにそろえる
+ *  - x.uriCost＝その工事と相方の原価の合計、x.rieki＝請求 − uriCost（粗利）
+ *  cardOf(x) … その工事が入るお客さんのカードの名前（相方は同じカードの中だけでさがす）
+ *  card … 請求アプリのお客さんのカードの名前。請求の注番の工事がこの期間の一覧にないとき、相方はこのカードの中だけでさがす
+ *         （番号が同じ注番は、ほかのお客さんにもある。ほかのお客さんの工事に請求をのせないため）
+ *  x.uriBills … その工事にのせた請求のならび（くわしい画面で使う）
+ *  もどり値 { linkedYen, linkedN, unlinkedYen, unlinkedN }（結びついた請求と、結びつかない請求） */
+export function attachUri(list, sum, cardOf = () => "", card = null) {
+  const byKey = new Map();
+  for (const x of list) { x.uri = 0; x.uriN = 0; x.uriTwin = ""; x.uriKeys = []; x.uriBills = []; x.uriCost = 0; x.rieki = 0; byKey.set(x.key, x); }
+  const r = { linkedYen: 0, linkedN: 0, unlinkedYen: 0, unlinkedN: 0 };
+  for (const b of sum.bills || []) {
+    const ms = [];
+    for (const k of b.keys) { const x = byKey.get(k); if (x && !ms.includes(x)) ms.push(x); }
+    // 同じ番号の注番（頭2文字ちがい）を、同じカードの中からさがして相方にする
+    for (const k of b.keys) {
+      if (k.startsWith("free:") || !CHUBAN_RE.test(k)) continue;
+      const tail = k.slice(2), me = byKey.get(k), home = me ? cardOf(me) : card;
+      if (home == null) continue;
+      for (const x of list) if (x.no && x.no !== k && x.no.slice(2) === tail && !ms.includes(x) && cardOf(x) === home) ms.push(x);
+    }
+    if (!ms.length) { r.unlinkedYen += b.yen; r.unlinkedN++; continue; }
+    r.linkedYen += b.yen; r.linkedN++;
+    const p = ms[0];
+    p.uri += b.yen; p.uriN++; p.uriBills.push(b);
+    for (const x of ms.slice(1)) { if (!p.uriKeys.includes(x.key)) p.uriKeys.push(x.key); if (!x.uriTwin) x.uriTwin = p.key; }
+  }
+  for (const x of list) {
+    if (!x.uriN) { continue; }
+    x.uriTwin = "";                                                      // 自分の請求がある工事は、相方にはならない
+    x.uriKeys = x.uriKeys.filter(k => byKey.get(k) && !byKey.get(k).uriN);   // 相方の原価は、相方に自分の請求がないときだけ足す（二重に数えない）
+    x.uriCost = x.s.total + x.uriKeys.reduce((a, k) => a + byKey.get(k).s.total, 0);
+    x.rieki = x.uri - x.uriCost;
+  }
+  return r;
+}
+
 /** 記録のある期（新しい順）["fy:2027","fy:2026"…] */
 export function fiscalYearsOf(rows, orders, matDate, km = DEFAULT_KESSAN_MONTH) {
   const s = new Set();
