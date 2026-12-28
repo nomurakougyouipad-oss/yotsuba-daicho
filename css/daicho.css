@@ -131,15 +131,18 @@ td.plus{color:var(--green)} td.minus{color:var(--red)}
 .urichart svg text.pct{font-family:Oswald,sans-serif;font-size:13px;font-weight:700;fill:var(--green);paint-order:stroke;stroke:var(--surface);stroke-width:3px} .urichart svg text.pct.minus{fill:var(--red)}
 .urichart svg .grid{stroke:var(--line);stroke-width:1}
 /* たためるグラフ（工事ごと）：見出しの行を押すと、たたむ・ひらく */
-details.fold{padding:0;overflow:hidden}
-details.fold>summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-height:56px;padding:10px 18px;background:var(--surface2);border-left:6px solid var(--accent)}
+details.fold{padding:0}
+/* 見出しの行は、ひらいているあいだスクロールしても上の帯のすぐ下で止まる（position:sticky。--top-h は js/app.js が上の帯の高さを入れる。12/28 持ち主）
+   details に overflow:hidden があると sticky が効かないので、角は summary の側で丸める */
+details.fold>summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-height:56px;padding:10px 18px;background:var(--surface2);border-left:6px solid var(--accent);border-radius:8px 8px 0 0;position:sticky;top:var(--top-h,64px);z-index:4}
+details.fold:not([open])>summary{border-radius:8px}
 details.fold>summary::-webkit-details-marker{display:none}
 details.fold>summary::before{content:"▶";font-size:14px;color:var(--accent);flex:0 0 auto} details.fold[open]>summary::before{content:"▼"}
-details.fold>summary h4{flex:1 1 auto;font-size:17px;font-weight:900;color:var(--ink)} details.fold>summary h4 .hint{font-size:13px}
+details.fold>summary h4{flex:1 1 auto;font-size:17px;font-weight:900;color:var(--ink)}
 details.fold>summary .n{font-family:Oswald,sans-serif;font-size:17px;color:var(--accent)}
 details.fold>summary .fold-btn{background:var(--amber);border:1.5px solid var(--amber);border-radius:6px;padding:8px 18px;font-size:15px;font-weight:900;color:#14191E;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
 details.fold>summary:hover .fold-btn{filter:brightness(1.08)}
-details.fold:not([open])>summary .hint{display:none}
+.fold-hint{margin:12px 18px 0;font-size:13px;color:var(--muted)}
 details.fold>.legend,details.fold>.jrow{margin-left:18px;margin-right:18px} details.fold>.jrow{width:calc(100% - 36px)} details.fold>.legend{margin-top:12px} details.fold>.jrow:last-child{margin-bottom:8px}
 .jrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 64px;gap:4px 12px;align-items:center;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%;min-width:0}
 .jrow:last-child{border-bottom:0} .jrow:hover .jn{color:var(--accent)}
@@ -226,8 +229,8 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
   .list.uri .job{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .job .c-uri{order:7;grid-column:1/-1;border-top:1px dashed var(--line);padding-top:6px}
   .uriband{grid-template-columns:1fr} .uriband b{font-size:26px}
-  /* スマホ：1段目に ▼・見出し・件数・ボタン、2段目に説明の文（消すと ▼ だけの行ができて間のびする） */
-  details.fold>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 8px} details.fold>summary h4{display:contents;line-height:1.35} details.fold>summary h4 .hint{order:9;grid-column:1/-1} details.fold>summary .fold-btn{padding:8px 12px}
+  /* スマホ：▼・見出し・件数・ボタンを1段に（消すと ▼ だけの行ができて間のびする） */
+  details.fold>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 8px} details.fold>summary h4{display:contents;line-height:1.35} .fold-hint{margin:10px 12px 0} details.fold>summary .fold-btn{padding:8px 12px}
   .urichart{padding:12px 12px} details.fold{padding:0} details.fold>summary{padding:8px 12px} details.fold>summary h4{font-size:15px} details.fold>.legend,details.fold>.jrow{margin-left:12px;margin-right:12px} details.fold>.jrow{width:calc(100% - 24px)}
   .jrow{grid-template-columns:minmax(0,1fr) 56px} .jrow .jn{grid-column:1/-1} .jrow .jp{font-size:18px}
   .top h1 small{display:none}

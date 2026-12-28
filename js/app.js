@@ -12,6 +12,12 @@ import { openSettei, repaintSettei } from "./settei.js";
 
 initTheme();
 initPanel();
+// 上の帯の高さを css に知らせる（--top-h）。たためるグラフの見出しを、スクロールしても上の帯のすぐ下で止めるため（12/28 持ち主）
+{
+  const topEl = $(".top");
+  const setTopH = () => document.documentElement.style.setProperty("--top-h", topEl.offsetHeight + "px");
+  if (topEl) { setTopH(); if (window.ResizeObserver) new ResizeObserver(setTopH).observe(topEl); else addEventListener("resize", setTopH); }
+}
 const main = $("#main");
 start();
 
@@ -279,7 +285,8 @@ function uriJobChart(items, sub) {
   const jobs = items.filter(x => x.uriN).sort((a, b) => b.uri - a.uri);
   if (!jobs.length) return "";
   const max = Math.max(1, ...jobs.map(x => Math.max(x.uri, x.uriCost)));
-  return `<details class="urichart fold" id="jobChart" ${JOBCHART_OPEN ? "open" : ""}><summary><h4>工事ごとの 請求・原価・粗利率 <span class="n">${jobs.length}件</span><span class="hint">請求の大きい順。注番や件名で結びついた工事だけ${sub ? "" : "（結びつかない請求は入っていません）"}。押すとくわしく</span></h4><span class="fold-btn">${JOBCHART_OPEN ? "たたむ" : "ひらく"}</span></summary>
+  return `<details class="urichart fold" id="jobChart" ${JOBCHART_OPEN ? "open" : ""}><summary><h4>工事ごとの 請求・原価・粗利率 <span class="n">${jobs.length}件</span></h4><span class="fold-btn">${JOBCHART_OPEN ? "たたむ" : "ひらく"}</span></summary>
+    <p class="hint fold-hint">請求の大きい順。注番や件名で結びついた工事だけ${sub ? "" : "（結びつかない請求は入っていません）"}。押すとくわしく</p>
     <div class="legend"><span style="--c:var(--blue)">請求</span><span style="--c:var(--accent)">原価${jobs.some(x => x.uriKeys.length) ? "（同じ請求に入る工事の分もふくむ）" : ""}</span></div>
     ${jobs.map(x => { const pct = x.uri ? Math.round(x.rieki / x.uri * 100) : null; return `<button class="jrow" type="button" data-k="${esc(x.key)}">
       <div class="jn">${esc(x.name)}${x.no ? `<small>${esc(x.no)}</small>` : ""}</div>
@@ -294,6 +301,9 @@ function wireCharts(el) {
     JOBCHART_OPEN = d.open;
     $(".fold-btn", d).textContent = d.open ? "たたむ" : "ひらく";
     try { localStorage.setItem("daicho-jobchart", d.open ? "open" : "closed"); } catch (err) { }
+    // 下のほうでたたむと、画面が下の一覧のとちゅうに飛ぶ。見出しが見える所までもどす（12/28）
+    const up = d.getBoundingClientRect().top - $(".top").offsetHeight - 8;
+    if (!d.open && up < 0) scrollBy(0, up);
   });
 }
 
