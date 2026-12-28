@@ -266,6 +266,32 @@ eq("月がこわれていたら入らない", jutyuInPeriod("", "2026-11"), fals
   eq("売上がなければ has は false・原価は mada だけ", [e.has, e.sale, e.cost, e.mada], [false, 0, 0, 58000]);
   eq("0円の手入力も「入っている」", saleMonths({ ...base, auto: { "2026-11": 100 }, manual: { "2026-11": 0 } }).sale, 0);
 }
+// 18) 請求の一覧（注番つきの請求は、その工事の原価だけを引く。12/29）
+{
+  const R = (d, h) => ({ d, n: "見本A", h: { 平日工場: h } }), t = rateTable(null);
+  const J = (no, rows, closed, ords = []) => ({ key: no, no, closed, s: { rows, ords } });
+  const items = [
+    J("AA26001", [R("2026-09-10", 8), R("2026-10-05", 4)], true),                          // おわった。請求は9月 → 10月の残りの原価も9月に
+    J("AA26002", [R("2026-10-10", 8), R("2026-12-10", 2)], false, [{ orderedAt: new Date(2026, 9, 5).getTime(), nouhin: 1000 }]),   // 請求は11月 → 10月の原価は11月に。12月の分はまだ
+    J("AA26003", [R("2026-10-10", 40)], false),                                             // まだ請求していない
+  ];
+  const base = { items, period: "all", from: "2026-08", rates: t, matDate: "ordered", km: 10 };
+  const auto = { "2026-09": 50000, "2026-11": 80000 }, bills = [{ ym: "2026-09", job: "AA26001" }, { ym: "2026-11", job: "AA26002" }];
+  const a = saleMonths({ ...base, auto, bills });
+  eq("注番つき：請求した工事の原価だけを、その請求の月に", a.months.map(m => [m.ym, m.sale, m.cost]), [["2026-09", 50000, 30000], ["2026-11", 80000, 21000]]);
+  eq("まだ請求していない工事の原価は mada", [a.mada, a.byJob], [40 * 2500 + 2 * 2500, true]);
+  const b = saleMonths({ ...base, auto, bills, period: "fy:2027" });
+  eq("今期だけ見ても、11月の請求の原価（10月の分）が入る", [b.sale, b.cost, b.mada], [80000, 21000, 5000]);
+  const c = saleMonths({ ...base, auto: { "2026-11": 80000 }, bills: [{ ym: "2026-11", job: "-" }] });
+  eq("注番が分からない1回きりの請求は、原価を引かない", [c.sale, c.cost, c.mada], [80000, 0, 157000 - 1000 + 0]);
+  const d = saleMonths({ ...base, auto, bills: bills.map(x => ({ ...x, job: "" })) }), e = saleMonths({ ...base, auto });
+  eq("まとめての請求は、いままでの数え方と同じ", [d.months, d.mada, d.byJob], [e.months, e.mada, false]);
+  const f = saleMonths({ ...base, auto: { ...auto, "2026-10": 7 }, bills: [...bills, { ym: "2026-10", job: "" }] });
+  eq("まとめてと注番つきがまじると、まとめての月までは残りの工事も引く", f.months.map(m => [m.ym, m.cost]), [["2026-09", 30000], ["2026-10", 100000], ["2026-11", 21000]]);
+  const g = saleMonths({ ...base, auto: { "2026-11": 10 }, bills: [{ ym: "2026-11", job: "AA26001,AA26002" }] });
+  eq("1枚の請求に工事が2つ", [g.cost, g.mada], [30000 + 21000, 105000]);
+  eq("日報の前の月の請求は数えない", saleMonths({ ...base, auto: { "2026-07": 5 }, bills: [{ ym: "2026-07", job: "AA26001" }] }).has, false);
+}
 eq("金額の読み方", ["1,200,000", "１２０万円", "¥5000", "1.5億", "", "  ", "あ", "12-3"].map(parseYen), [1200000, 1200000, 5000, 150000000, null, null, NaN, NaN]);
 eq("目もりはきりのよい数", niceTicks(28830000), [0, 10000000, 20000000, 30000000]);
 eq("期の12か月", [fyMonths("fy:2027", 10)[0], fyMonths("fy:2027", 10)[2], fyMonths("fy:2027", 10)[11], fyMonths("fy:2027", 12)[0]], ["2026-11", "2027-01", "2027-10", "2027-01"]);
