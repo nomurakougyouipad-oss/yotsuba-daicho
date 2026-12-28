@@ -420,6 +420,8 @@ function groupKey(g) {
   if (!g.code || g.code === "固定") return "";
   const gm = gmapOf();
   if (gm[g.code]) return gm[g.code];                // 持ち主が決めたまとめが先
+  const k = ((D.common && D.common.kaisha) || {})[g.code];
+  if (!k || !k.name) return "";                     // 会社の表に名前がない会社（「頭文字 ○○」）は、別々の会社なのでまとめない（12/29）
   const n = [...String(g.c || "")];
   return n.length > GROUP_LEN ? n.slice(0, GROUP_LEN).join("") : "";
 }
