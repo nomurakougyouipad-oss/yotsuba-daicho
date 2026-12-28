@@ -381,6 +381,7 @@ initUriage({
   saveBill: (id, b) => {
     if (!b) return remove(ref(db, "daicho/seikyu/" + id));
     const v = { ym: b.ym, code: b.code || "", name: String(b.name || "").slice(0, 60), title: String(b.title || "").slice(0, 100), yen: b.yen, job: String(b.job || "").slice(0, 200), doc: String(b.doc || "").slice(0, 40), date: b.date || "", src: b.src || "hand", at: Date.now(), by: String((D.me && D.me.name) || "").slice(0, 40) };
+    if (b.chk) v.chk = String(b.chk).slice(0, 100);   // 「もどす」＝また、たしかめる請求にする
     return id ? set(ref(db, "daicho/seikyu/" + id), v) : set(push(ref(db, "daicho/seikyu")), v);
   },
 });

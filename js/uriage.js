@@ -172,13 +172,14 @@ let S = null;   // { key:お客さん（""＝一覧）, fy }
 export const saleOpen = () => !!S;
 export function openSale(key) {
   X.onOpen();
+  JUST.clear();
   S = { key, fy: String(X.period()).startsWith("fy:") ? X.period() : X.fy() };
   paintSale();
 }
 /** 新しいデータが来たとき。打っている途中なら、打った字を消さないように何もしない */
 export function repaintSale() {
   if (!S || !$("#saleBody")) return;
-  if ($("#saleBody .dirty") || (document.activeElement && document.activeElement.matches("#saleBody input"))) return;
+  if ($("#saleBody .dirty") || (document.activeElement && document.activeElement.matches("#saleBody input, #saleBody select"))) return;
   paintSale(true);
 }
 function paintSale(keep) {
@@ -222,26 +223,41 @@ const jobSelect = (attr, card, none) => {
   const js = [...new Map(((card && card.items) || []).filter(x => x.no).map(x => [x.no, x.name])).entries()].sort((a, b) => b[0].localeCompare(a[0]));
   return js.length ? `<select class="inp" ${attr} aria-label="どの工事の請求か"><option value="">${none}</option>${js.map(([no, name]) => `<option value="${esc(no)}">${esc(no)} ${esc(name)}</option>`).join("")}</select>` : "";
 };
+/** この画面で「入れる」を押した請求 id → { b:もとの中身, yen, ym, at }。行を消さずに「入れました・もどす」にする
+ *  （行が消えて下がつまると、つづけて押したときに次の請求まで入ってしまうため。12/29） */
+const JUST = new Map();
+const chkRows = () => { const now = new Set(X.chk().map(b => b.id)); return [...X.chk(), ...[...JUST].filter(([id]) => !now.has(id)).map(([, j]) => ({ ...j.b, just: j }))].sort((a, b) => a.ym.localeCompare(b.ym) || String(a.name).localeCompare(String(b.name), "ja") || String(a.id).localeCompare(String(b.id))); };
 function chkHTML() {
-  const cs = X.chk();
+  const cs = chkRows(), left = cs.filter(b => !b.just).length;
   if (!cs.length) return "";
-  return `<details class="sec chk" ${cs.length <= 3 ? "open" : ""}><summary>たしかめる請求 <b>${cs.length}件</b><span class="hint">まだ合計に入っていません</span></summary>
-    ${cs.map((b, i) => `<div class="ck" data-ck="${i}"><div class="ck-t"><b>${esc(b.name || (b.card && b.card.c) || b.code)}</b><span>${esc(b.title || "")}${b.job && b.job !== "-" ? `（${esc(b.job)}）` : ""}</span><small>${esc(b.chk)}</small></div>
+  return `<details class="sec chk" ${cs.length <= 3 ? "open" : ""}><summary>たしかめる請求 <b>${left}件</b><span class="hint">${left ? "まだ合計に入っていません" : "ぜんぶ終わりました"}</span></summary>
+    ${cs.map((b, i) => b.just ? `<div class="ck done" data-ck="${i}"><div class="ck-t"><b>${esc(b.name || (b.card && b.card.c) || b.code)}</b><span>${esc(b.title || "")}</span></div>
+      <div class="ck-i"><span class="ck-ok">✓ ${ymText(b.just.ym)}分に ${yen(b.just.yen)}円 を入れました</span><button class="btn" type="button" data-ckback ${Date.now() - b.just.at < 1000 ? "disabled" : ""}>もどす</button></div><p class="err" role="alert"></p></div>` : `<div class="ck" data-ck="${i}"><div class="ck-t"><b>${esc(b.name || (b.card && b.card.c) || b.code)}</b><span>${esc(b.title || "")}${b.job && b.job !== "-" ? `（${esc(b.job)}）` : ""}</span><small>${esc(b.chk)}</small></div>
       <div class="ck-i">${monthSelect("data-ckym", b.ym)}${b.job || b.twin ? "" : jobSelect("data-ckjob", b.card, "どの工事か分からない")}
         <span class="ck-y"><input class="inp num" data-ckyen inputmode="numeric" autocomplete="off" value="${yen(b.yen)}" aria-label="金額（税抜）"><span>円</span></span>
         ${b.twin ? "" : `<button class="btn primary" type="button" data-ckok>入れる</button>`}<button class="btn" type="button" data-ckno>消す</button></div><p class="err" role="alert"></p></div>`).join("")}</details>`;
 }
 function wireChk(p) {
-  const cs = X.chk();
+  const cs = chkRows();
   $$("[data-ck]", p).forEach(el => {
     const b = cs[Number(el.dataset.ck)], err = $(".err", el), inp = $("[data-ckyen]", el), js = $("[data-ckjob]", el);
+    if (b.just) {
+      const back = $("[data-ckback]", el);
+      if (back.disabled) setTimeout(() => { back.disabled = false; }, 1000);   // つづけて押しても、すぐには もどらない
+      back.addEventListener("click", async () => {
+        back.disabled = true;
+        try { await X.saveBill(b.id, b.just.b); JUST.delete(b.id); toast("もどしました。合計から外しました"); paintSale(true); } catch (e) { err.textContent = X.errorText(e); back.disabled = false; }
+      });
+      return;
+    }
+    $$("select", el).forEach(s => s.addEventListener("change", () => s.classList.add("dirty")));   // えらんだ物が、新しいデータが来たときに もとにもどらないように
     inp.addEventListener("input", () => { inp.classList.add("dirty"); err.textContent = ""; });
     const ok = $("[data-ckok]", el), no = $("[data-ckno]", el);
-    const run = async (id, v, msg) => { [ok, no].forEach(x => { if (x) x.disabled = true; }); try { await X.saveBill(id, v); inp.classList.remove("dirty"); toast(msg); paintSale(true); } catch (e) { err.textContent = X.errorText(e); [ok, no].forEach(x => { if (x) x.disabled = false; }); } };
+    const run = async (id, v, msg) => { [ok, no].forEach(x => { if (x) x.disabled = true; }); if (v) JUST.set(id, { b, yen: v.yen, ym: v.ym, at: Date.now() }); try { await X.saveBill(id, v); $$(".dirty", el).forEach(x => x.classList.remove("dirty")); toast(msg); paintSale(true); } catch (e) { JUST.delete(id); err.textContent = X.errorText(e); [ok, no].forEach(x => { if (x) x.disabled = false; }); } };
     if (ok) ok.addEventListener("click", () => {
       const n = parseYen(inp.value);
       if (n == null || Number.isNaN(n) || n >= 1e10) { inp.classList.add("bad"); err.textContent = "金額が読めません。例：1,200,000 か 120万"; return; }
-      run(b.id, { ...b, ym: $("[data-ckym]", el).value, yen: n, job: b.job || (js && js.value) || (b.card && !b.card.bills.some(x => x.job) && b.card.bills.length ? "" : "-") }, `${ymText($("[data-ckym]", el).value)}分に ${yen(n)}円 を入れました`);
+      run(b.id, { ...b, chk: "", ym: $("[data-ckym]", el).value, yen: n, job: b.job || (js && js.value) || (b.card && !b.card.bills.some(x => x.job) && b.card.bills.length ? "" : "-") }, `${ymText($("[data-ckym]", el).value)}分に ${yen(n)}円 を入れました`);
     });
     no.addEventListener("click", () => {
       if (!no.dataset.sure) { no.dataset.sure = "1"; no.textContent = "本当に消す"; no.classList.add("danger"); return; }
@@ -268,6 +284,7 @@ function wireBills(p, card) {
   const go = $("#abGo", p);
   if (!go) return;
   const t = $("#abT"), y = $("#abY"), err = $("#abErr"), js = $("#abJob");
+  $$("select", $("#addb", p)).forEach(s => s.addEventListener("change", () => s.classList.add("dirty")));
   if (js) js.addEventListener("change", () => { const o = js.selectedOptions[0]; if (js.value && !t.value) { t.value = o.textContent.replace(js.value, "").trim(); t.classList.add("dirty"); } });
   [t, y].forEach(i => { i.addEventListener("input", () => { i.classList.toggle("dirty", !!i.value); i.classList.remove("bad"); err.textContent = ""; }); i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go.click(); } }); });
   go.addEventListener("click", async () => {
@@ -277,7 +294,7 @@ function wireBills(p, card) {
     try {
       await X.saveBill(null, { ym: $("#abYm").value, code: /^[A-Z]{2}$/.test(card.key) ? card.key : "", name: card.c, title: t.value.trim(), yen: n, job: job || (card.bills.some(b => b.job) ? "-" : ""), doc: "手入力", src: "hand",
         date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` });
-      [t, y].forEach(i => i.classList.remove("dirty"));
+      $$("#addb .dirty").forEach(i => i.classList.remove("dirty"));
       toast(`${yen(n)}円 をたしました`); paintSale(true);
     } catch (ex) { err.textContent = X.errorText(ex); go.disabled = false; }
   });
