@@ -1,20 +1,21 @@
 /* よつば台帳 ── B案「ダーク工場」（色・文字は HANDOFF.md 5-5。試作 prototype/daicho-genka.html と同じ） */
 :root{
   --ground:#F3F5F7; --surface:#FFFFFF; --surface2:#FFF6E3; --ink:#14191E; --muted:#5F6B77; --faint:#B3BCC5;
-  --line:#D9DEE4; --accent:#C77A12; --amber:#F5A623; --blue:#2668A3; --green:#2E8B57; --red:#B8403C;
+  --line:#D9DEE4; --accent:#C77A12; --amber:#F5A623; --blue:#2668A3; --green:#1F7A49; --red:#B8403C;
   --bar:#C77A12; --bar2:#2668A3; --bar3:#7A8794; --bar-soft:#EADFC9; --shadow:0 14px 36px rgba(20,25,30,.18);
   --c-cost:#C77A12; --c-profit:#2FA37A;
+  --accent-ink:#A05C00; --soft:0 1px 2px rgba(20,25,30,.05);   /* 字に使う橙（白の上でも読める濃さ）・カードのうすい影 */
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --ground:#0F1418; --surface:#171E24; --surface2:#1F2830; --ink:#F3F5F7; --muted:#8A96A3; --faint:#4A5560;
   --line:#2B353E; --accent:#F2A81D; --amber:#F2A81D; --blue:#5FB0E8; --green:#5CB27F; --red:#E8807B;
   --bar:#F2A81D; --bar2:#5FB0E8; --bar3:#8A96A3; --bar-soft:#2B353E; --shadow:0 14px 36px rgba(0,0,0,.6);
-  --c-cost:#C77F16; --c-profit:#52B486; }}
+  --c-cost:#C77F16; --c-profit:#52B486; --accent-ink:#F2A81D; --soft:none; }}
 :root[data-theme="dark"]{
   --ground:#0F1418; --surface:#171E24; --surface2:#1F2830; --ink:#F3F5F7; --muted:#8A96A3; --faint:#4A5560;
   --line:#2B353E; --accent:#F2A81D; --amber:#F2A81D; --blue:#5FB0E8; --green:#5CB27F; --red:#E8807B;
   --bar:#F2A81D; --bar2:#5FB0E8; --bar3:#8A96A3; --bar-soft:#2B353E; --shadow:0 14px 36px rgba(0,0,0,.6);
-  --c-cost:#C77F16; --c-profit:#52B486; }
+  --c-cost:#C77F16; --c-profit:#52B486; --accent-ink:#F2A81D; --soft:none; }
 
 *{box-sizing:border-box}[hidden]{display:none!important}
 /* 横のゆれをおさえる。hidden だと上の帯（sticky）がスクロールで流れてしまうので clip（11/6） */
@@ -24,7 +25,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--ground);border:1.5px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px}
 input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
 .num{font-family:Oswald,"M PLUS 1p",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
-.muted{color:var(--muted)} .warn{color:var(--accent);font-weight:700} .err{color:var(--red);font-weight:700;min-height:1.4em;margin:0}
+.muted{color:var(--muted)} .warn{color:var(--accent-ink);font-weight:700} .err{color:var(--red);font-weight:700;min-height:1.4em;margin:0}
 .hint{font-size:13px;color:var(--muted)}
 .btn{border:1.5px solid var(--line);background:var(--surface);border-radius:6px;padding:10px 16px;font-weight:700;min-height:44px}
 .btn:hover{border-color:var(--amber)}
@@ -48,6 +49,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 
 /* 中身 */
 .wrap{max-width:1560px;margin:0 auto;padding:18px 20px 80px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+#notes:empty{display:none}
 .wrap>*,.big,.tile,.job,.cell,.jhead h2{min-width:0}
 .jhead h2{overflow-wrap:anywhere}
 .card{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:18px 20px;display:grid;gap:12px}
@@ -57,7 +59,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .field{display:grid;gap:4px} .field label{font-weight:700;font-size:14px}
 .inp{width:100%}
 .note{font-size:14px;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:10px 14px}
-.note b{color:var(--accent)}
+.note b{color:var(--accent-ink)}
 .note.bad{border-style:solid;border-color:var(--red);color:var(--ink)} .note.bad b{color:var(--red)}
 .checks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .checks li{display:flex;gap:10px;align-items:flex-start}
@@ -66,52 +68,52 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .checks .what{font-weight:700} .checks .say{font-size:13px;color:var(--muted)}
 
 .big3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.big{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--line);border-radius:8px;padding:14px 18px;display:grid;gap:2px}
-.big.labor{border-top-color:var(--accent)} .big.mat{border-top-color:var(--blue)} .big.total{border-top-color:var(--accent);background:var(--surface2)}
-.big .lab{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap} .big.total .lab{color:var(--accent)}
-.segmini{margin-left:auto;display:inline-flex;border:1.5px solid var(--line);border-radius:6px;overflow:hidden}
+.big{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 18px 14px;display:grid;gap:2px;align-content:start;box-shadow:var(--soft)}
+.big.total{border-color:var(--accent);background:var(--surface2)}
+.big .lab{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap} .wrap .big>.lab{min-height:44px} .big.total .lab{color:var(--accent-ink);font-weight:700}
+.big .lab small{font-size:inherit} .segmini{margin-left:auto;display:inline-flex;border:1.5px solid var(--line);border-radius:6px;overflow:hidden}
 .segmini button{border:0;background:transparent;padding:6px 12px;font-size:13px;font-weight:700;color:var(--muted);min-height:44px}
 .segmini button+button{border-left:1.5px solid var(--line)}
 .segmini button.on{background:var(--ink);color:var(--ground)}
 .segmini button:not(.on):hover{color:var(--ink)}
-.big .val{font-size:36px;line-height:1.1} .big.total .val{color:var(--accent)}
+.big .val{font-size:34px;line-height:1.15;white-space:nowrap} .p-body .big .val{font-size:26px} .big.total .val{color:var(--accent-ink)}
 .big .val small,.v small{font-size:15px;font-family:"M PLUS 1p",sans-serif;font-weight:700;margin-left:3px;color:var(--muted)}
-.split{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:6px}
+.split{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:8px}
 .split div{background:var(--ground);border-radius:6px;padding:6px 10px;display:grid;min-width:0}
-.split .l{font-size:12px;color:var(--muted);white-space:nowrap}
+.split .l small{font-size:inherit} .split .l{font-size:13px;font-weight:500;font-family:"M PLUS 1p",sans-serif;color:var(--muted);white-space:nowrap}
 .split b{font-size:17px;line-height:1.3;white-space:nowrap}
-.split b small{font-size:12px}
-.split .warn{color:var(--accent)}
-.sec-title{font-size:13px;color:var(--muted);letter-spacing:.08em;margin:6px 0 0}
+.split b small{font-size:13px}
+.split .warn{color:var(--accent-ink)}
+.sec-title{font-size:18px;font-weight:900;color:var(--ink);line-height:1.4;margin:0}
+.tiles .sec-title{grid-column:1/-1} .tiles .tile+.sec-title{margin-top:12px} #group>.sec-title{margin:24px 0 12px} #tiles{margin-top:24px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:12px}
-.tile{position:relative;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:14px 16px;text-align:left;display:grid;gap:10px}
-.tile:hover{border-color:var(--amber)} .tile.idle{border-top-color:var(--line);opacity:.65}
-.tile .tname{font-size:19px;font-weight:900;line-height:1.3;display:flex;gap:8px;align-items:baseline}
-.tile .tname .code{font-family:Oswald,sans-serif;font-size:14px;color:var(--muted);font-weight:500}
-.tile .trows{display:grid;grid-template-columns:1fr 1.5fr 1.5fr;gap:8px}
-.tile .lab{font-size:12px;color:var(--muted)} .tile b{font-size:22px;line-height:1.2;display:block}
-.tile b.tot{color:var(--accent)}
-.jhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.jhead h2{margin:0;font-size:22px;font-weight:900}
+.tile{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;text-align:left;display:grid;gap:10px;grid-template-rows:auto 1fr;box-shadow:var(--soft)}
+.tile:hover{border-color:var(--amber)} .tile.idle{opacity:.7}
+.tile .tname{font-size:19px;font-weight:900;line-height:1.35;overflow-wrap:anywhere}
+.tile .tname .code{font-family:Oswald,"M PLUS 1p",sans-serif;font-size:14px;color:var(--muted);font-weight:500;margin-left:3px;white-space:nowrap}
+.tile .trows{display:flex;flex-wrap:wrap;gap:0 18px;align-items:baseline;align-self:end;font-size:14px;line-height:1.7;color:var(--muted)} .tile .trows b{font-size:17px;color:var(--ink);margin:0 1px 0 3px} .tile .trows .warn,.tile .trows .warn b{color:var(--accent-ink)}
+.tile .lab{font-size:13px;color:var(--muted)}
+.jhead{display:flex;align-items:center;gap:14px}
+.jhead h2{margin:0;font-size:24px;font-weight:900;line-height:1.35;flex:1 1 0} .jhead h2 small{display:block;font-size:14px;font-weight:500;color:var(--muted)} .jhead .sp{display:none} .jhead .btn{white-space:nowrap}
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .tools input[type=search]{min-width:240px;background:var(--surface)}
 .seg{display:inline-flex;gap:6px}
 .seg .tab{border:1.5px solid var(--line);background:transparent;border-radius:4px;padding:8px 14px;font-weight:700;color:var(--muted);min-height:44px}
 .seg .tab.on{background:var(--ink);color:var(--ground);border-color:var(--ink)}
 .list{display:grid;gap:10px}
-.job{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:8px;padding:16px 20px;display:grid;grid-template-columns:3.4fr 1fr 1.8fr 1.5fr 1.5fr 1.6fr 1.9fr;gap:14px;align-items:center;cursor:pointer;text-align:left;width:100%}
+.job{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:8px;padding:16px 20px;display:grid;grid-template-columns:3.3fr 1.15fr 1.8fr 1.5fr 1.5fr 1.6fr 1.9fr;gap:14px;align-items:start;cursor:pointer;text-align:left;width:100%;box-shadow:var(--soft)}
 .job:hover{border-color:var(--amber)} .job.free{border-left-color:var(--line)}
 /* おわった工事：うすくせず、左の帯を緑・背景にうすい緑をのせて、ひと目で分かるように（11/26 持ち主） */
 .job.closed{border-left-color:var(--green);background:color-mix(in srgb,var(--green) 8%,var(--surface))}
 .job.closed h3{color:var(--muted)}
 .job h3{margin:0;font-size:20px;font-weight:700;line-height:1.35}
-.job .meta{font-size:14px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.job .meta{font-size:14px;color:var(--muted);display:flex;gap:0 12px;flex-wrap:wrap;align-items:baseline}
 .job .meta b{font-family:Oswald,sans-serif;color:var(--ink);font-size:17px}
-.cell .lab{font-size:13px;color:var(--muted)} .cell .v{font-size:26px;line-height:1.2} .cell .v.dim{font-size:22px;color:var(--ink);opacity:.85}
-.cell .v.tot{color:var(--accent)} .cell .sub{font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap} .cell .sub.num{color:var(--ink)} .cell .sub.warn{color:var(--accent);font-weight:700}
+.cell .lab{font-size:13px;color:var(--muted)} .cell .v{font-size:24px;line-height:32px;white-space:nowrap} .cell .v.dim{font-size:21px;font-weight:500;color:var(--ink)}
+.cell .v.tot{color:var(--accent-ink)} @media (min-width:761px){.job .cell{text-align:right}} .cell .sub{font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap} .cell .sub.num{color:var(--ink)} .cell .sub.warn{color:var(--accent-ink);font-weight:700}
 .mapsel{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-top:6px;max-width:100%}
 .mapsel select{min-height:44px;max-width:100%;padding:4px 8px;font-size:14px;background:var(--surface)}
-.chip{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700}
+.chip{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:700}
 .chip.end{background:var(--green);border-color:var(--green);color:var(--surface);font-size:13px;padding:2px 10px} .chip.free{color:var(--muted)}
 .empty{padding:36px;text-align:center;color:var(--muted);background:var(--surface);border-radius:8px}
 /* 請求と粗利（請求アプリに入っているお客さんのカードだけに出る。12/28 持ち主）：プラスは緑・マイナスは赤 */
@@ -119,11 +121,10 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .uriband{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--green);border-radius:8px;padding:14px 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .uriband.minus{border-top-color:var(--red)}
 .uriband>div{display:grid;gap:2px;min-width:0}
-.uriband .l{font-size:13px;color:var(--muted)} .uriband b{color:var(--ink);font-size:30px;line-height:1.1;overflow-wrap:anywhere} .uriband .s{font-size:13px;color:var(--muted)}
+.uriband .l{font-size:13px;color:var(--muted)} .uriband b{color:var(--ink);font-size:30px;line-height:1.1;overflow-wrap:anywhere} .uriband .s{font-size:13px;color:var(--muted)} .uriband b small{font-size:15px;font-family:"M PLUS 1p",sans-serif;margin-left:3px;color:var(--muted)}
 .uriband .rieki b{color:var(--green)} .uriband.minus .rieki b{color:var(--red)}
 .uriband .hint{grid-column:1/-1;margin:0}
-.tile{align-content:start}
-.list.uri .job{grid-template-columns:3.4fr 1fr 1.8fr 1.5fr 1.5fr 1.6fr 1.9fr 2fr}
+.list.uri .job{grid-template-columns:3.3fr 1.15fr 1.8fr 1.5fr 1.5fr 1.6fr 1.9fr 2fr}
 .cell .sub.plus{color:var(--green);font-weight:700} .cell .sub.minus{color:var(--red);font-weight:700}
 td.plus{color:var(--green)} td.minus{color:var(--red)}
 /* ---------- 売上と粗利（12/29 持ち主：いちばん上に。分かりやすく・自動でふえる・手入力もできる） ---------- */
@@ -138,7 +139,7 @@ td.plus{color:var(--green)} td.minus{color:var(--red)}
 .uh-none{margin:0;color:var(--muted)}
 .uh-eq{display:grid;grid-template-columns:minmax(0,1.25fr) auto minmax(0,1fr) auto minmax(0,1.25fr);gap:8px 18px;align-items:center}
 .uh-eq>div{display:grid;gap:2px;min-width:0;align-content:start;align-self:start} .uh-eq>i{font-style:normal;font-size:30px;font-weight:700;color:var(--muted)}
-.uh-eq .l{font-size:15px;font-weight:700} .uh-eq .u-cost .l{font-weight:500;color:var(--muted)}
+.uh-eq .l{font-size:15px;font-weight:700} .uh-eq .l small{font-size:14px} .uh-eq .u-cost .l{font-weight:500;color:var(--muted)}
 .uh-eq b{font-size:clamp(34px,4.2vw,54px);line-height:1.12;white-space:nowrap;font-variant-numeric:normal} .uh-eq .u-cost b{font-size:clamp(26px,2.8vw,34px);line-height:1.8;color:var(--ink)}
 .uh-eq b small{font-size:16px;font-family:"M PLUS 1p",sans-serif;margin-left:4px;color:var(--muted)}
 .uh-eq .u-rieki b{color:var(--green)} .uhero.loss .u-rieki b{color:var(--red)}
@@ -148,7 +149,7 @@ td.plus{color:var(--green)} td.minus{color:var(--red)}
 .uh-bar{display:flex;gap:2px;height:28px} .uh-bar i{flex:1 1 0;min-width:0;border-radius:4px;font-style:normal;font-size:14px;font-weight:700;color:#14191E;padding:0 10px;display:flex;align-items:center;white-space:nowrap}
 .uh-bar .c{background:var(--c-cost)} .uh-bar .p{background:var(--c-profit)} .uh-bar.thin{height:8px} .uh-bar.thin i{padding:0;border-radius:3px}
 .uh-warn{margin:0;font-size:14px;background:var(--surface2);border-left:4px solid var(--accent);border-radius:4px;padding:8px 12px}
-.uh-how{font-size:14px;color:var(--muted)} .uh-how>summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:700;text-decoration:underline;text-underline-offset:4px;list-style:none} .uh-how>summary::-webkit-details-marker{display:none}
+.uh-how{font-size:14px;color:var(--muted);margin:-6px 0 -10px} .uh-how[open]{margin-bottom:0} .uh-how>summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:700;text-decoration:underline;text-underline-offset:4px;list-style:none} .uh-how>summary::-webkit-details-marker{display:none}
 .uh-how ul{margin:0;padding-left:1.4em;display:grid;gap:4px} .uh-how table{max-width:640px;color:var(--ink)}
 /* 月ごとのグラフ：1本＝その月の売上（下から 原価・粗利・赤字） */
 .mchart{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 20px;display:grid;gap:12px;min-width:0;container-type:inline-size}
@@ -162,32 +163,31 @@ td.plus{color:var(--green)} td.minus{color:var(--red)}
 .mgrid{position:absolute;left:58px;right:0;top:24px;height:var(--ph)} .mgrid span{position:absolute;left:0;right:0;border-top:1px solid var(--line)} .mgrid em{position:absolute;right:100%;top:-.75em;margin-right:8px;font-style:normal;font-size:12px;line-height:1.5;color:var(--muted);white-space:nowrap}
 .mcols{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
 .mc{border:0;background:transparent;padding:0;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;min-width:0;border-radius:6px} .mc u{text-decoration:none} .mc.sel{background:color-mix(in srgb,var(--muted) 12%,transparent)} @media (hover:hover){button.mc:hover{background:color-mix(in srgb,var(--muted) 12%,transparent)}}
-.mp{position:relative;height:var(--ph);width:min(26px,62%);display:flex;flex-direction:column;justify-content:flex-end}
+.mp{position:relative;height:var(--ph);width:min(44px,62%);display:flex;flex-direction:column;justify-content:flex-end}
 /* 色のさかいの2pxは棒の中でとる（外に足すと、棒の高さが金額とずれる） */
 .mp i{display:block;min-height:2px;flex:0 0 auto} .mp i+i{border-top:2px solid var(--surface)} .mp i.c{background:var(--c-cost)} .mp i.p{background:var(--c-profit)} .mp i.x{background:var(--red)} .mp i:first-of-type{border-radius:4px 4px 0 0}
 .mt{position:absolute;left:50%;transform:translateX(-50%);padding-bottom:2px;white-space:nowrap;font-size:14px;color:var(--ink);line-height:1.4;margin-bottom:0}
 .mc .mm{font-size:14px;font-weight:700;margin-top:6px;line-height:1.4} .mc.empty .mm{color:var(--muted);font-weight:400} .mc .mr{font-size:15px;line-height:1.35} .mc small{font-size:11px;color:var(--muted);line-height:1.4;white-space:nowrap}
 @container (max-width:640px){ .mcols{grid-template-columns:repeat(var(--near),minmax(0,1fr))} .mc.far,.many .mc u{display:none} .many .mc .mt,.many .mc:not(.sel) .mr{visibility:hidden} .many .mc .mr{font-size:12px} .many .mc.sel small,.many .mc small{font-size:10px} .mc:not(.sel) .mt{visibility:hidden} .mc .mr{font-size:13px} .mc .mm{font-size:12px} .mplot{padding-left:50px;--ph:180px} .mgrid{left:50px} .legend em{margin-left:0} }
 /* カードの右上の売上（押すと入れる画面）と、下の粗利 */
-.thead{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-.tile-go{border:0;background:transparent;padding:0;text-align:left;min-width:0;flex:1 1 auto;flex-wrap:wrap} .tile-go::after{content:"";position:absolute;inset:-4px 0 0;border-radius:8px} .tile-go:focus-visible{outline:0} .tile-go:focus-visible::after{outline:3px solid var(--accent)}
-.salebtn{position:relative;z-index:1;margin-left:auto;border:1.5px solid var(--c-profit);background:color-mix(in srgb,var(--c-profit) 9%,var(--surface));border-radius:6px;padding:5px 32px 6px 12px;min-height:52px;display:grid;text-align:left;line-height:1.2}
-.salebtn .l{font-size:12px;font-weight:700} .salebtn em{font-style:normal;font-weight:500;color:var(--muted);margin-left:2px} .tile .salebtn b{font-size:24px;white-space:nowrap} .salebtn b small,.tuse b small{font-size:12px;margin-left:2px;color:var(--muted);font-family:"M PLUS 1p",sans-serif}
+.thead{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:52px}
+.tile-go{border:0;background:transparent;padding:0;text-align:left;min-width:0;flex:1 1 0} .tile-go::after{content:"";position:absolute;inset:0;border-radius:10px} .tile-go:focus-visible{outline:0} .tile-go:focus-visible::after{outline:3px solid var(--accent)}
+.salebtn{position:relative;z-index:1;flex:0 0 auto;border:1.5px solid var(--c-profit);background:color-mix(in srgb,var(--c-profit) 9%,var(--surface));border-radius:6px;padding:5px 32px 6px 12px;min-height:52px;display:grid;text-align:left;line-height:1.2}
+.salebtn .l{font-size:13px;font-weight:700} .salebtn em{font-style:normal;font-weight:500;color:var(--muted);margin-left:2px} .salebtn b{font-size:24px;white-space:nowrap} .salebtn b small,.tuse b small{font-size:12px;margin-left:2px;color:var(--muted);font-family:"M PLUS 1p",sans-serif}
 .salebtn .pen{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:16px} .salebtn:hover{border-color:var(--amber)} .salebtn .diff{position:absolute;right:6px;top:-11px}
 .salebtn.add{border-style:dashed;border-color:var(--line);background:transparent;min-height:44px;padding:8px 12px;font-size:13px;font-weight:700;color:var(--muted);align-items:center} .salebtn.add:hover{border-color:var(--amber);color:var(--ink)}
-.tile.has{border-top-color:var(--c-profit)}
-.tuse{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px} .tu-row{display:flex;gap:10px;align-items:baseline} .tu-row .lab{font-size:14px;font-weight:700;color:var(--ink)} .tile .tu-row b{font-size:26px} .tu-pct{margin-left:auto;font-size:20px}
+.tuse{border-bottom:1px solid var(--line);padding-bottom:10px;display:grid;gap:5px;align-content:start} .tu-row{display:flex;gap:10px;align-items:baseline} .tu-row .lab{font-size:14px;font-weight:700;color:var(--ink)} .tu-row b{font-size:26px;line-height:1.2} .tu-pct{margin-left:auto;font-size:22px}
 /* 売上を入れる画面 */
 .slist{display:grid;gap:8px} .srow{display:flex;gap:12px;align-items:center;min-height:56px;padding:8px 14px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);text-align:left;width:100%} .srow:hover{border-color:var(--amber)}
 .srow .sn{flex:1;min-width:0;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap} .srow b{font-size:22px} .srow b small{font-size:12px;margin-left:2px;color:var(--muted)} .srow i{font-style:normal;font-size:22px;color:var(--muted)} .sadd{font-size:14px;font-weight:700;color:var(--muted)}
 .smonths{display:grid} .sm{display:grid;grid-template-columns:8.5em 220px minmax(0,1fr);gap:6px 14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .sm.old{grid-template-columns:8.5em minmax(0,1fr);opacity:.7} .sm.old p{margin:0}
-.sm-m{display:grid;line-height:1.35} .sm-m small{font-size:12px;color:var(--muted)} .sm-i{display:flex;gap:6px;align-items:center} .sm-i input{flex:1;min-width:0;text-align:right;font-size:20px;min-height:48px} .sm-i input.dirty{border-color:var(--amber);background:var(--surface2)} .sm-i input.bad{border-color:var(--red)}
+.sm-m{display:grid;line-height:1.35} .sm-m small{font-size:13px;color:var(--muted)} .sm-i{display:flex;gap:6px;align-items:center} .sm-i input{flex:1;min-width:0;text-align:right;font-size:20px;min-height:48px} .sm-i input.dirty{border-color:var(--amber);background:var(--surface2)} .sm-i input.bad{border-color:var(--red)}
 .sm-s{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap} .btn.mini{padding:6px 10px;font-size:13px}
 /* 請求の中身・たしかめる請求・1件たす（12/29） */
-.sm-d{grid-column:1/-1;list-style:none;margin:0;padding:0;display:grid;gap:4px} .sm-d li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;background:var(--surface2);border-radius:6px;padding:6px 6px 6px 12px;font-size:14px} .sm-d small{display:block;font-size:12px;color:var(--muted)}
+.sm-d{grid-column:1/-1;list-style:none;margin:0;padding:0;display:grid;gap:4px} .sm-d li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;background:var(--surface2);border-radius:6px;padding:6px 6px 6px 12px;font-size:14px} .sm-d small{display:block;font-size:13px;color:var(--muted)}
 .uh-edit .todo{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:99px;background:#14191E;color:#fff;font-size:13px;font-weight:700}
 .chk>summary,.addb>summary{cursor:pointer;font-weight:700;min-height:48px;display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap} .chk>summary::before,.addb>summary::before{content:"▸";color:var(--muted)} .chk[open]>summary::before,.addb[open]>summary::before{content:"▾"}
-.chk{border:1.5px solid var(--amber);border-radius:8px;padding:0 14px;margin-bottom:14px} .addb{border-bottom:1px solid var(--line);margin-bottom:12px}
+.chk{border:1.5px solid var(--amber);border-radius:8px;padding:0 14px;margin:0} .chk>summary{padding:8px 0} .addb{border-bottom:1px solid var(--line);margin-bottom:12px}
 .ck{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)} .ck-t{display:grid;gap:2px} .ck-t small{font-size:13px;color:var(--muted)} .ck .err,.addb .err{margin:0} .ck .err:empty,.addb .err:empty{display:none}
 .ck.done .ck-t{opacity:.7} .ck-ok{font-weight:700;color:var(--green)}
 .ck-i,.ab{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .ck-i select,.ab select{width:auto;max-width:100%;min-width:0} .ck-i>*,.ab>*{min-width:0;max-width:100%} .addb,.addb>.ab,.chk,.ck{min-width:0} .ab{padding-bottom:12px} .ab #abT{flex:1 1 220px;min-width:0} .ck-y{display:flex;gap:6px;align-items:center} .ck-y input{width:9.5em;text-align:right} .ck-y input.bad{border-color:var(--red)}
@@ -206,7 +206,7 @@ details.fold:not([open])>summary{border-radius:8px}
 details.fold>summary::-webkit-details-marker{display:none}
 details.fold>summary::before{content:"▶";font-size:14px;color:var(--accent);flex:0 0 auto} details.fold[open]>summary::before{content:"▼"}
 details.fold>summary h4{flex:1 1 auto;font-size:17px;font-weight:900;color:var(--ink)}
-details.fold>summary .n{font-family:Oswald,sans-serif;font-size:17px;color:var(--accent)}
+details.fold>summary .n{font-family:Oswald,sans-serif;font-size:17px;color:var(--accent-ink)}
 details.fold>summary .fold-btn{background:var(--amber);border:1.5px solid var(--amber);border-radius:6px;padding:8px 18px;font-size:15px;font-weight:900;color:#14191E;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
 details.fold>summary:hover .fold-btn{filter:brightness(1.08)}
 .fold-hint{margin:12px 18px 0;font-size:13px;color:var(--muted)}
@@ -221,26 +221,26 @@ details.fold>.legend,details.fold>.jrow{margin-left:18px;margin-right:18px} deta
 
 /* 右から出る画面 */
 .overlay{position:fixed;inset:0;background:rgba(5,8,11,.55);z-index:20;display:none}.overlay.open{display:block}
-.panel{position:fixed;top:0;right:0;bottom:0;width:min(680px,100%);background:var(--surface);border-left:2px solid var(--accent);z-index:21;box-shadow:var(--shadow);transform:translateX(100%);transition:transform .2s;overflow-y:auto}
-.panel.open{transform:none}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(680px,100%);background:var(--surface);border-left:2px solid var(--accent);z-index:21;transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility 0s .2s;overflow-y:auto}
+.panel.open{transform:none;visibility:visible;transition:transform .2s;box-shadow:var(--shadow)}
 @media (prefers-reduced-motion:reduce){.panel{transition:none}}
 .p-head{padding:18px 22px 14px;border-bottom:1px solid var(--line);display:grid;gap:6px;position:sticky;top:0;background:var(--surface);z-index:1}
 .p-head .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .p-head h2{margin:0;font-size:21px;font-weight:900;line-height:1.35}
-.p-body{padding:18px 22px;display:grid;gap:22px}
+.p-body{padding:18px 22px 28px;display:grid;gap:22px} .p-body p{margin:0}
 .sec{display:grid;gap:8px}
-.sec h4{margin:0;font-size:13px;color:var(--muted);letter-spacing:.08em;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.sec h4 .hint{letter-spacing:0;color:var(--faint);font-weight:400}
-table{width:100%;border-collapse:collapse;font-size:14px}
+.sec h4{margin:0;font-size:16px;font-weight:900;color:var(--ink);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.sec h4 .hint{color:var(--muted);font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:12px;color:var(--muted);font-weight:500}
+th{font-size:13px;color:var(--muted);font-weight:500}
 td.r,th.r{text-align:right;white-space:nowrap}
 tr.sum td{font-weight:700;border-top:2px solid var(--line)}
 .stack{height:14px;border-radius:3px;display:flex;overflow:hidden;background:var(--bar-soft)}
 .stack i{display:block;height:100%}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
 .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--c)}
-.st{font-size:12px;font-weight:700} .st.wait{color:var(--accent)} .st.arrived{color:var(--blue)} .st.billed{color:var(--green)}
+.st{font-size:13px;font-weight:700} .st.wait{color:var(--accent-ink)} .st.arrived{color:var(--blue)} .st.billed{color:var(--green)}
 .months{display:flex;gap:6px;flex-wrap:wrap}
 .months button{border:1.5px solid var(--line);background:transparent;border-radius:4px;padding:6px 12px;font-weight:700;color:var(--muted);min-height:44px}
 .months button.on{background:var(--ink);color:var(--ground);border-color:var(--ink)}
@@ -264,26 +264,35 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--ground);padding:10px 18px;border-radius:8px;font-weight:700;z-index:30;box-shadow:var(--shadow)}
 .panel.open~.toast{bottom:112px}
 
+/* 労務費は横いっぱい、材料費と原価の合計は横にならべる */
+@media (max-width:1200px){ .big3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .big.labor,.big3>.urichart,.big3>.uriband{grid-column:1/-1} }
+/* タブレットや、せまくした窓：工事の行は、名前の下に数字をならべる（重ならないように） */
+@media (min-width:761px) and (max-width:1300px){ .job{grid-template-columns:.7fr repeat(5,1fr);gap:10px 14px} .list.uri .job{grid-template-columns:.7fr repeat(6,1fr)} .job .jname{grid-column:1/-1} .job .cell .v{font-size:22px} .job .cell .v.dim{font-size:19px} }
+@media (min-width:761px) and (max-width:960px){ .job{gap:8px 10px;grid-template-columns:.95fr repeat(5,1fr)} .list.uri .job{grid-template-columns:.95fr repeat(6,1fr)} .job .cell .v{font-size:20px} .job .cell .v small{display:none} .job .c-uri .sub{font-size:12px} }
+
 @media (max-width:760px){
   /* 左右にゆれないように（11/6 持ち主）：数字の箱が画面よりはみ出さないようにする */
   .split{gap:6px} .split div{padding:6px 8px}
-  .split .l{white-space:normal;line-height:1.2}
+  .split .l{white-space:normal;line-height:1.3}
   .split b{font-size:15px;white-space:normal;overflow-wrap:anywhere}
-  .big .val{font-size:30px;overflow-wrap:anywhere}
   .tools input[type=search]{min-width:0;width:100%}
-  .tile b{font-size:19px;overflow-wrap:anywhere}
+  .tile .tname{font-size:18px} .salebtn{padding:5px 28px 6px 10px} .salebtn b{font-size:22px} .salebtn .pen{right:8px}
+  .jhead h2{font-size:21px} .jhead .btn{padding:8px 12px;font-size:15px}
+  .sec-title{font-size:17px}
   .top-in{padding:10px 12px;gap:8px}
   .top h1{font-size:20px}
   .top .bar{height:28px;width:10px}
   /* 期のボタン（今期・工事の全期間・期と月をえらぶ）は、上の帯のいちばん下の1行に。えらぶ欄はのこりのはばいっぱい（11/5 決算期） */
-  .period{order:10;flex:1 1 100%}
+  .period{order:10;flex:1 1 100%;min-width:0}
   /* 「← もどる」が出ているあいだは、スマホでは題（よつば台帳）を出さない（上の帯を2段にそろえる。11/5 持ち主 B） */
   .top-in .back:not([hidden]) + h1{display:none}
   .period .tab{padding:8px 10px;font-size:14px}
   .period select{flex:1;min-width:0;font-size:14px;padding:8px 6px}
   #btnSettei{padding:8px 10px;font-size:14px}
   .theme-btn{width:44px;height:44px}
-  .big3{grid-template-columns:1fr}
+  .big3{gap:10px} .big{padding:12px 14px}
+  .big .val{font-size:30px} .big.mat .val,.big.total .val,.p-body .big .val{font-size:clamp(20px,6.2vw,26px)} .wrap .big.mat>.lab,.wrap .big.total>.lab{min-height:0}
+  .big.mat .split,.big.total .split{grid-auto-flow:row;gap:6px} .big.mat .split div,.big.total .split div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 6px} .split .l small{display:none}
   .wrap{padding:14px 14px 80px}
   /* スマホの工事の帯（11/5）：2つずつ。労務費・材料費 → うち工場・うち現場（労務費の内わけ）→ 人工・原価の合計。はみ出さない */
   .job{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px;padding:14px 16px}
@@ -297,15 +306,23 @@ tr.sum td{font-weight:700;border-top:2px solid var(--line)}
   .job .c-total .v{font-size:24px}
   .list.uri .job{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .job .c-uri{order:7;grid-column:1/-1;border-top:1px dashed var(--line);padding-top:6px}
-  .uriband{grid-template-columns:1fr} .uriband b{font-size:26px}
+  .uriband{grid-template-columns:1fr;gap:8px} .uriband>div{grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:baseline} .uriband b{font-size:26px} .uriband .s{grid-column:1/-1;text-align:right}
   /* スマホ：▼・見出し・件数・ボタンを1段に（消すと ▼ だけの行ができて間のびする） */
   details.fold>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 8px} details.fold>summary h4{display:contents;line-height:1.35} .fold-hint{margin:10px 12px 0} details.fold>summary .fold-btn{padding:8px 12px}
   .urichart{padding:12px 12px} details.fold{padding:0} details.fold>summary{padding:8px 12px} details.fold>summary h4{font-size:15px} details.fold>.legend,details.fold>.jrow{margin-left:12px;margin-right:12px} details.fold>.jrow{width:calc(100% - 24px)}
   /* スマホ：名前 → 棒と粗利率 → 売上・粗利 */
   .jhd{display:none} .jrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 56px;gap:4px 10px} .jrow .jn{grid-column:1/-1} .jrow .jn b{white-space:normal} .jbar{grid-column:1/3} .jp{grid-column:3;grid-row:2;font-size:18px} .jm{grid-row:3;text-align:left;font-size:15px} .jm em{display:inline;font-family:"M PLUS 1p",sans-serif;font-size:12px;font-weight:500;color:var(--muted);margin-right:4px}
   /* スマホ：売上と粗利の帯は、たてに。売上・粗利を大きく、原価は1行 */
-  .uhero,.mchart{padding:14px} .uh-eq{grid-template-columns:auto minmax(0,1fr);gap:4px 10px} .uh-eq>div{grid-column:2} .uh-eq>.u-sale{grid-column:1/-1} .uh-eq>i{font-size:22px;grid-column:1} .uh-eq b{font-size:38px} .uh-eq .u-cost b{font-size:24px;line-height:1.3} .uh-top{display:contents} .uh-top .sp{display:none} .uhero{gap:8px} .uh-when{margin-top:-8px} .uh-edit{order:1;width:100%} .uh-how{order:2}
+  .uhero,.mchart{padding:14px 16px} .uhero{gap:10px;grid-template-columns:auto minmax(0,1fr)} .uhero>*,.uh-top>*{grid-column:1/-1} .uh-top{display:contents} .uh-top .sp{display:none} .uh-top h2{grid-area:1/1} .uh-top .livedot{grid-area:1/2;justify-self:end;justify-content:flex-end} .uh-when{margin-top:-8px} .uh-edit{order:1;width:100%} .uh-how{order:2}
+  /* 売上 − 原価 ＝ 粗利 は、学校の「ひき算のひっ算」の形に：右をそろえて、線の下が答え */
+  .uh-eq{grid-template-columns:26px minmax(0,1fr);gap:2px 0;align-items:baseline} .uh-eq>i{font-size:20px;line-height:1.2} .uh-eq .u-cost .l small{display:block;margin-left:-.5em}
+  .uh-eq>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 10px;align-self:auto} .uh-eq>.u-sale{grid-column:1/-1} .uh-eq .s{flex:1 1 100%;justify-content:flex-end;min-height:0}
+  .uh-eq b,.uh-eq .u-cost b{margin-left:auto} .uh-eq b{font-size:clamp(30px,9.6vw,40px);line-height:1.25} .uh-eq .u-cost b{font-size:clamp(24px,7.4vw,30px);line-height:1.5} .uh-eq .u-cost .s{display:none}
+  .uh-eq>.u-rieki{position:relative;margin-top:4px;padding-top:8px} .uh-eq>.u-rieki::before{content:"";position:absolute;left:-26px;right:0;top:0;border-top:2px solid var(--ink)}
   .mread{gap:6px 18px;padding:10px 12px} .mread .when{flex:1 1 100%;display:flex;gap:8px;align-items:baseline} .mread span b{font-size:18px}
-  .sm{grid-template-columns:7em minmax(0,1fr)} .sm-s{grid-column:1/-1} .ab select,.ck-i select{width:100%} .ck-i .ck-y,.ab .ck-y,.ab #abT{flex:1 1 100%} .ck-y input{width:100%;flex:1;min-width:0} .sfoot{margin:0 -22px}
+  .sm{grid-template-columns:7em minmax(0,1fr)} .sm-s{grid-column:1/-1} .ab select,.ck-i select{width:100%} .ck-i .ck-y,.ab .ck-y,.ab #abT{flex:1 1 100%} .ck-y input{width:100%;flex:1;min-width:0}
   .top h1 small{display:none}
+  .p-head{padding:12px 16px 10px} .p-head h2{font-size:19px} .p-body{padding:16px 16px 28px} .sfoot{margin:0 -16px;padding:12px 16px}
+  .p-head .months{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none} .p-head .months::-webkit-scrollbar{display:none} .p-head .months>*{flex:0 0 auto;white-space:nowrap;font-size:14px} .set-tabs button{padding:8px 10px;font-size:14px}
 }
+@media (max-width:385px){ .big .lab small,.split b small{display:none} .split b{font-size:14px} .salebtn b{font-size:20px} .tile{padding:14px 13px} }
