@@ -63,6 +63,26 @@
         }
       }
     },
+    "seikyu": {
+      ".read": "auth != null && auth.token.dc_role == 'office' && root.child('daicho/devices/' + auth.uid + '/role').val() == 'office'",
+      ".write": "auth != null && auth.token.dc_role == 'office' && root.child('daicho/devices/' + auth.uid + '/role').val() == 'office'",
+      "$id": {
+        ".validate": "$id.length <= 60 && newData.hasChildren(['ym', 'yen', 'name'])",
+        "ym": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}$/)" },
+        "code": { ".validate": "newData.isString() && newData.val().matches(/^([A-Z]{2})?$/)" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 60" },
+        "title": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "yen": { ".validate": "newData.isNumber() && newData.val() > -10000000000 && newData.val() < 10000000000" },
+        "job": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "doc": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "date": { ".validate": "newData.isString() && newData.val().length <= 10" },
+        "src": { ".validate": "newData.val() == 'mail' || newData.val() == 'hand'" },
+        "chk": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "at": { ".validate": "newData.isNumber()" },
+        "by": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "$other": { ".validate": false }
+      }
+    },
     "settei": {
       ".read": "auth != null && auth.token.dc_role == 'office' && root.child('daicho/devices/' + auth.uid + '/role').val() == 'office'",
       ".write": "auth != null && auth.token.dc_role == 'office' && root.child('daicho/devices/' + auth.uid + '/role').val() == 'office'",
