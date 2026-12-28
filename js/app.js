@@ -309,25 +309,30 @@ function linkedCardOf(tiles) {
 /** 日報がはじまった月（YYYY-MM）。これより前の請求は、原価がないので粗利に入れない（12/28 持ち主） */
 const uriFrom = () => [...((D.nippo && D.nippo.months) || [])].sort()[0] || "";
 /* ---------- お客さんのカードと売上（12/29 持ち主：いちばん上に売上と粗利。手入力もできるように） ----------
-   CARDS … 全期間の、お客さんのカード [{ key, c, link, items, subs, bills }]（注番なし・固定の注番は入れない）
+   CARDS … 全期間の、お客さんのカード [{ key, c, link, items, subs, bills }]
+   misc … 「注番なし」「固定の注番」のカード。いろいろな工事が入っているので、売上は「どの工事の分か」をえらんで1件ずつ入れる（12/29 持ち主）
    bills … 請求の一覧（/daicho/seikyu）の、そのお客さんの分（12/29）。工事が台帳にないお客さんは、請求だけのカードができる
    key … 手入力の売上を入れる場所の名前。1つの会社は頭2文字（名前を直しても変わらない）、まとめは "g_まとめの名前" */
 let CARDS = [];
+const MISC = new Set(["注番なし", "固定の注番（工場など）"]);   // keisan.js companyOf の名前
 const safeKey = s => String(s).replace(/[.#$\[\]\/]/g, "＿").slice(0, 58);
 function cardsOf(allTiles) {
   const link = linkedCardOf(allTiles);
-  const cards = allTiles.filter(g => g.sub || (g.code && g.code !== "固定"))
-    .map(g => ({ key: g.sub || g.code === "map" ? "g_" + safeKey(g.c) : g.code, c: g.c, link: g.c === link, items: g.items, subs: (g.sub || []).map(x => (x.code === "map" ? "g_" + safeKey(x.c) : x.code)), bills: [] }));
+  const misc = g => !g.sub && (!g.code || g.code === "固定");
+  const cards = allTiles
+    .map(g => ({ misc: misc(g), key: g.sub || g.code === "map" || misc(g) ? "g_" + safeKey(g.c) : g.code, c: g.c, link: g.c === link, items: g.items, subs: (g.sub || []).map(x => (x.code === "map" ? "g_" + safeKey(x.c) : x.code)), bills: [] }));
   for (const b of D.seikyu || []) {
     if (b.chk) continue;   // たしかめてから数える
     let c = cardOfBill(b, cards);
-    if (!c) cards.push(c = { key: b.code || "g_" + safeKey(b.name), c: (((D.common && D.common.kaisha) || {})[b.code] || {}).name || b.name || b.code, link: false, items: [], subs: [], bills: [] });
+    if (!c) cards.push(c = { misc: MISC.has(b.name), key: b.code || "g_" + safeKey(b.name), c: (((D.common && D.common.kaisha) || {})[b.code] || {}).name || b.name || b.code, link: false, items: [], subs: [], bills: [] });
     if (!c.link) c.bills.push(b);
   }
   return cards;
 }
 /** 請求の一覧の1件が、どのお客さんのカードか（頭2文字 → なければ名前） */
 function cardOfBill(b, cards = CARDS) {
+  // 「注番なし」などに入れた売上は、その工事が入っているカードへ（あとで工事をお客さんに割りあてたら、売上もいっしょに動く）
+  if (b.job && b.job !== "-" && MISC.has(b.name)) { const c = cards.find(c => c.items.some(x => (x.no || x.key) === b.job)); if (c) return c; }
   const k = "g_" + safeKey(b.name || "");
   return (b.code && cards.find(c => c.key === b.code || c.subs.includes(b.code))) || (b.name && cards.find(c => c.c === b.name || c.key === k || c.subs.includes(k))) || null;
 }
@@ -443,9 +448,12 @@ function show(which) {
    まとめの名前＝その5文字。固定の注番・注番なしはまとめない。11/5 持ち主（ためし） */
 const GROUP_LEN = 5;
 function groupKey(g) {
-  if (g.code === "map") return String(g.c || "");   // 注番なしから割りあてた分：同じ名前のまとめ（か会社）に入る
-  if (!g.code || g.code === "固定") return "";
   const gm = gmapOf();
+  if (g.code === "map") {   // 注番なしから割りあてた分：同じ名前のまとめ（か会社）に入る。会社の名前なら、その会社のまとめへ（その期にその会社の工事が無くても、まとめから外れないように。12/29）
+    const hit = Object.entries((D.common && D.common.kaisha) || {}).find(([, k]) => k && k.name === g.c);
+    return (hit && groupKey({ code: hit[0], c: g.c })) || String(g.c || "");
+  }
+  if (!g.code || g.code === "固定") return "";
   if (gm[g.code]) return gm[g.code];                // 持ち主が決めたまとめが先
   const k = ((D.common && D.common.kaisha) || {})[g.code];
   if (!k || !k.name) return "";                     // 会社の表に名前がない会社（「頭文字 ○○」）は、別々の会社なのでまとめない（12/29）

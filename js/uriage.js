@@ -198,7 +198,7 @@ const wireFy = p => $$("[data-fy]", p).forEach(b => b.addEventListener("click", 
 const cannot = () => (X.cannot() ? `<div class="note bad"><b>手入力は、まだ使えません。</b>${esc(X.cannot())}</div>` : "");
 
 function paintCards() {
-  const cards = X.cards().map(c => ({ c, v: X.view(c, S.fy) })).sort((a, b) => b.v.sale - a.v.sale || b.v.mada - a.v.mada);
+  const cards = X.cards().map(c => ({ c, v: X.view(c, S.fy) })).sort((a, b) => b.v.sale - a.v.sale || (a.c.misc ? 1 : 0) - (b.c.misc ? 1 : 0) || b.v.mada - a.v.mada);
   openPanel(`<div class="p-head"><div class="row"><h2>✎ 売上を入れる</h2><div class="sp"></div><button class="btn" type="button" data-close>✕ とじる</button></div>${fyTabs()}</div>
     <div class="p-body" id="saleBody">${cannot()}${chkHTML()}<p class="hint">お客さんをえらんでください。入れた売上は、すぐに全部のパソコンに出ます。</p>
       <div class="slist">${cards.map(({ c, v }) => `<button type="button" class="srow" data-card="${esc(c.key)}"><span class="sn">${esc(c.c)}${c.link ? '<span class="chip auto">自動</span>' : ""}</span>${v.has ? `<b class="num">${yen(v.sale)}<small>円</small></b>` : '<span class="sadd">＋ 入れる</span>'}<i aria-hidden="true">›</i></button>`).join("")}</div>
@@ -218,6 +218,9 @@ const monthsFrom = ym0 => {
   return out;
 };
 const monthSelect = (attr, ym) => `<select class="inp" ${attr} aria-label="何月分か">${monthsFrom(ym).map(v => `<option value="${v}" ${v === ym ? "selected" : ""}>${ymText(v)}分</option>`).join("")}</select>`;
+/** 工事のえらび（「注番なし」「固定の注番」のカード用。注番がない工事は件名で。さいごに日報が出た工事が上） */
+const miscSelect = card => `<select class="inp" id="abJob" aria-label="どの工事の売上か"><option value="">どの工事の売上？（えらぶ）</option>${[...card.items].sort((a, b) => String(b.s.last || "").localeCompare(String(a.s.last || ""))).map(x => `<option value="${esc(x.no || x.key)}">${esc(x.no ? `${x.no} ${x.name}` : x.name)}</option>`).join("")}<option value="-">この中にない・分からない</option></select>`;
+const jobText = j => (String(j).startsWith("free:") ? String(j).slice(5) : String(j));
 /** 注番のえらび（そのお客さんの工事。新しい注番が上） */
 const jobSelect = (attr, card, none) => {
   const js = [...new Map(((card && card.items) || []).filter(x => x.no).map(x => [x.no, x.name])).entries()].sort((a, b) => b[0].localeCompare(a[0]));
@@ -232,7 +235,7 @@ function chkHTML() {
   if (!cs.length) return "";
   return `<details class="sec chk" ${cs.length <= 3 ? "open" : ""}><summary>たしかめる請求 <b>${left}件</b><span class="hint">${left ? "まだ合計に入っていません" : "ぜんぶ終わりました"}</span></summary>
     ${cs.map((b, i) => b.just ? `<div class="ck done" data-ck="${i}"><div class="ck-t"><b>${esc(b.name || (b.card && b.card.c) || b.code)}</b><span>${esc(b.title || "")}</span></div>
-      <div class="ck-i"><span class="ck-ok">✓ ${ymText(b.just.ym)}分に ${yen(b.just.yen)}円 を入れました</span><button class="btn" type="button" data-ckback ${Date.now() - b.just.at < 1000 ? "disabled" : ""}>もどす</button></div><p class="err" role="alert"></p></div>` : `<div class="ck" data-ck="${i}"><div class="ck-t"><b>${esc(b.name || (b.card && b.card.c) || b.code)}</b><span>${esc(b.title || "")}${b.job && b.job !== "-" ? `（${esc(b.job)}）` : ""}</span><small>${esc(b.chk)}</small></div>
+      <div class="ck-i"><span class="ck-ok">✓ ${ymText(b.just.ym)}分に ${yen(b.just.yen)}円 を入れました</span><button class="btn" type="button" data-ckback ${Date.now() - b.just.at < 1000 ? "disabled" : ""}>もどす</button></div><p class="err" role="alert"></p></div>` : `<div class="ck" data-ck="${i}"><div class="ck-t"><b>${esc(b.name || (b.card && b.card.c) || b.code)}</b><span>${esc(b.title || "")}${b.job && b.job !== "-" && !String(b.title).includes(jobText(b.job)) ? `（${esc(jobText(b.job))}）` : ""}</span><small>${esc(b.chk)}</small></div>
       <div class="ck-i">${monthSelect("data-ckym", b.ym)}${b.job || b.twin ? "" : jobSelect("data-ckjob", b.card, "どの工事か分からない")}
         <span class="ck-y"><input class="inp num" data-ckyen inputmode="numeric" autocomplete="off" value="${yen(b.yen)}" aria-label="金額（税抜）"><span>円</span></span>
         ${b.twin ? "" : `<button class="btn primary" type="button" data-ckok>入れる</button>`}<button class="btn" type="button" data-ckno>消す</button></div><p class="err" role="alert"></p></div>`).join("")}</details>`;
@@ -268,11 +271,11 @@ function wireChk(p) {
 /** その月の請求の中身（件名・金額・もとの書類） */
 const billsHTML = (card, ym, from) => {
   const bs = (card.bills || []).filter(b => b.ym === ym).sort((a, b) => b.yen - a.yen);
-  return bs.length ? `<ul class="sm-d">${bs.map(b => `<li><span>${esc(b.title || "（件名なし）")}${b.job && b.job !== "-" && !String(b.title).includes(b.job) ? `　${esc(b.job)}` : ""}<small>${esc([b.doc, b.date ? `${+b.date.slice(5, 7)}/${+b.date.slice(8)}` : "", b.src === "hand" ? b.by : ""].filter(Boolean).join("・"))}</small></span><b class="num">${yen(b.yen)}円</b><button class="btn mini" type="button" data-bdel="${esc(b.id)}" aria-label="${esc(b.title || "")}を消す">消す</button></li>`).join("")}</ul>` : "";
+  return bs.length ? `<ul class="sm-d">${bs.map(b => `<li><span>${esc(b.title || "（件名なし）")}${b.job && b.job !== "-" && !String(b.title).includes(jobText(b.job)) ? `　${esc(jobText(b.job))}` : ""}<small>${esc([b.doc, b.date ? `${+b.date.slice(5, 7)}/${+b.date.slice(8)}` : "", b.src === "hand" ? b.by : ""].filter(Boolean).join("・"))}</small></span><b class="num">${yen(b.yen)}円</b><button class="btn mini" type="button" data-bdel="${esc(b.id)}" aria-label="${esc(b.title || "")}を消す">消す</button></li>`).join("")}</ul>` : "";
 };
 /** 請求を1件たす（紙の請求書など、メールに無い分） */
-const addHTML = card => `<details class="sec addb" id="addb"><summary>＋ 請求を1件たす<span class="hint">紙の請求書など</span></summary>
-  <div class="ab">${monthSelect('id="abYm"', monthsFrom("").slice(-2)[0])}${jobSelect('id="abJob"', card, "工事をえらぶ（分からなければこのまま）")}
+const addHTML = card => `<details class="sec addb" id="addb" ${card.misc ? "open" : ""}><summary>${card.misc ? "＋ 売上を1件たす" : '＋ 請求を1件たす<span class="hint">紙の請求書など</span>'}</summary>
+  <div class="ab">${monthSelect('id="abYm"', monthsFrom("").slice(-2)[0])}${card.misc ? miscSelect(card) : jobSelect('id="abJob"', card, "工事をえらぶ（分からなければこのまま）")}
     <input class="inp" id="abT" maxlength="100" autocomplete="off" placeholder="件名" aria-label="件名"><span class="ck-y"><input class="inp num" id="abY" inputmode="numeric" autocomplete="off" placeholder="金額（税抜）" aria-label="金額（税抜）"><span>円</span></span>
     <button class="btn primary" type="button" id="abGo">たす</button></div><p class="err" id="abErr" role="alert"></p></details>`;
 function wireBills(p, card) {
@@ -285,10 +288,12 @@ function wireBills(p, card) {
   if (!go) return;
   const t = $("#abT"), y = $("#abY"), err = $("#abErr"), js = $("#abJob");
   $$("select", $("#addb", p)).forEach(s => s.addEventListener("change", () => s.classList.add("dirty")));
-  if (js) js.addEventListener("change", () => { const o = js.selectedOptions[0]; if (js.value && !t.value) { t.value = o.textContent.replace(js.value, "").trim(); t.classList.add("dirty"); } });
+  if (js) js.addEventListener("change", () => { const o = js.selectedOptions[0]; if (js.value && js.value !== "-" && (!t.value || t.dataset.auto)) { t.dataset.auto = "1"; t.value = o.textContent.replace(js.value, "").trim(); t.classList.add("dirty"); } });
+  t.addEventListener("input", () => { delete t.dataset.auto; });
   [t, y].forEach(i => { i.addEventListener("input", () => { i.classList.toggle("dirty", !!i.value); i.classList.remove("bad"); err.textContent = ""; }); i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go.click(); } }); });
   go.addEventListener("click", async () => {
     const n = parseYen(y.value), job = js ? js.value : "", d = new Date();
+    if (card.misc && !job) { err.textContent = "どの工事の売上か、えらんでください。分からないときは、いちばん下の「この中にない・分からない」"; js.focus(); return; }
     if (n == null || Number.isNaN(n) || n >= 1e10) { y.classList.add("bad"); err.textContent = "金額が読めません。例：1,200,000 か 120万"; return; }
     go.disabled = true;
     try {
@@ -315,9 +320,26 @@ function wireOrphans(p) {
   }));
 }
 
+/** 「注番なし」「固定の注番」の売上：いろいろな工事が入っているので、月の合計ではなく、工事をえらんで1件ずつ入れる（えらんだ工事の原価だけを引く。12/29 持ち主） */
+function paintMisc(card) {
+  const v = X.view(card, S.fy), yms = v.months.filter(m => m.sale != null);
+  openPanel(`<div class="p-head"><div class="row"><button class="btn" type="button" id="saleBack">← お客さん</button><div class="sp"></div><button class="btn" type="button" data-close>✕ とじる</button></div>
+      <h2>${esc(card.c)} の売上</h2>${fyTabs()}</div>
+    <div class="p-body" id="saleBody">${cannot()}
+      <p class="hint">工事をえらんで、金額（税抜）を入れてください。粗利は、<b>えらんだ工事の原価だけ</b>を引いて出します。</p>
+      ${addHTML(card)}
+      <div class="smonths">${yms.map(m => `<div class="sm"><div class="sm-m"><b>${ymText(m.ym)}</b></div><b class="num">${yen(m.sale)}円</b>${billsHTML(card, m.ym)}</div>`).join("") || '<p class="hint">この期の売上は、まだ入っていません。</p>'}</div>
+      <p class="err" id="saleErr" role="alert"></p>
+      <div class="sfoot"><div><span class="l">合計</span><b class="num">${yen(v.sale)}<small>円</small></b></div></div></div>`, p => {
+    wireFy(p);
+    $("#saleBack").addEventListener("click", () => { S.key = ""; paintSale(); });
+    wireBills(p, card);
+  });
+}
 function paintMonths() {
   const card = X.cards().find(c => c.key === S.key);
   if (!card) { S.key = ""; return paintCards(); }
+  if (card.misc) return paintMisc(card);
   const v = X.view(card, S.fy), by = new Map(v.months.map(m => [m.ym, m])), from = X.nippoFrom(), ng = !!X.cannot();
   const rows = fyMonths(S.fy, X.km()).map(ym => {
     const old = ym < from, m = by.get(ym) || {}, auto = m.auto ?? null, man_ = m.manual ?? null, val = man_ ?? auto, who = X.who(ym, card);

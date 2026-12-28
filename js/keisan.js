@@ -430,12 +430,12 @@ export function saleMonths({ auto = {}, manual = {}, items = [], bills = [], per
     for (const b of bills) {
       if (!okYm(b.ym) || b.job === "-") continue;
       if (!b.job) { if (b.ym > lastAll) lastAll = b.ym; continue; }
-      for (const no of String(b.job).split(",").map(t => t.trim()).filter(Boolean)) jobYms.set(no, [...new Set([...(jobYms.get(no) || []), b.ym])].sort());
+      for (const no of String(b.job).startsWith("free:") ? [b.job] : String(b.job).split(",").map(t => t.trim()).filter(Boolean)) jobYms.set(no, [...new Set([...(jobYms.get(no) || []), b.ym])].sort());
     }
     for (const ym of Object.keys(manual)) if (manual[ym] != null && okYm(ym) && ym > lastAll) lastAll = ym;
   }
   for (const x of items) {
-    const yms = jobYms.get(x.no);
+    const yms = jobYms.get(x.no || x.key);   // 注番なしの工事は "free:件名"（12/29）
     const add = (d, yen) => {
       const ym = cutDay ? cutMonthOf(d, cutDay) : String(d || "").slice(0, 7);
       if (!yen || !okYm(ym)) return;
