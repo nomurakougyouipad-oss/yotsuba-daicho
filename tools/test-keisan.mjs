@@ -1,6 +1,6 @@
 // 計算のたしかめ（ブラウザも Firebase もいらない）：node tools/test-keisan.mjs
 // 「OK」が並べばよい。「NG」が出たら js/keisan.js を直す
-import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth } from "../js/keisan.js";
+import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth, uriJobs } from "../js/keisan.js";
 
 let bad = 0;
 const eq = (name, got, want) => {
@@ -228,6 +228,21 @@ eq("月がこわれていたら入らない", jutyuInPeriod("", "2026-11"), fals
   eq("11月：請求 100,000・原価 (8+4)×2500＋10,000", [m[0].uri, m[0].cost, m[0].rieki, m[0].pct], [100000, 40000, 60000, 60]);
   eq("12月：請求 2,000・原価 2×2500＋3,000 → 赤字", [m[1].uri, m[1].cost, m[1].pct], [2000, 8000, -300]);
   eq("請求がない月は粗利率 null", uriByMonth([{ s: { rows: [{ d: "2026-09-01", h: { 平日工場: 1 } }], ords: [] } }], [], 20, t, "ordered")[0].pct, null);
+  // 16) 粗利の原価を、請求と同じ 21日〜20日 で数える（12/28）
+  const mk2 = (key, rows, ords = []) => ({ key, no: key, name: key, s: { total: 999999, rows, ords } });
+  const h = n => ({ 平日工場: n });
+  const jobs = [
+    mk2("AA26012", [{ d: "2026-10-20", h: h(1) }, { d: "2026-10-21", h: h(8) }, { d: "2026-11-20", h: h(4) }, { d: "2026-12-21", h: h(100) }], [{ orderedAt: Date.parse("2026-10-25"), seikyu: 10000 }]),
+    mk2("AB26012", [{ d: "2026-11-01", h: h(2) }]), mk2("AA26099", [{ d: "2026-11-10", h: h(4) }]), mk2("AB26099", [{ d: "2026-09-01", h: h(8) }]),
+  ];
+  const su = jutyuSum([{ month: "2026-11", ychuban: "AA26012", nnames: [], amount: 100000 }, { month: "2026-11", ychuban: "AA26099", nnames: [], amount: 5000 }], "fy:2027", 10);
+  const v = uriJobs(jobs, su, ym => ym >= "2026-11" && ym <= "2026-12", 20, t, "ordered");
+  eq("10/21 からの原価が入る。10/20 と、まだ請求がない 12/21 からは入らない", v.jobs[0].s.total, 12 * 2500 + 10000);
+  eq("相方の原価も足して粗利", [v.jobs[0].uriCost, v.jobs[0].rieki, v.jobs[0].uriKeys], [45000, 55000, ["AB26012"]]);
+  eq("カードの原価の合計は、工事の原価を1回ずつ", v.cost, 40000 + 5000 + 10000 + 0);
+  eq("原価を数えた締め月", [v.first, v.last], ["2026-11", "2026-11"]);
+  eq("この期間に原価がない相方は、書かない", v.jobs[2].uriKeys, []);
+  eq("もとの工事の原価（1日〜月末）は変えない", jobs[0].s.total, 999999);
 }
 
 console.log(bad ? `\nNG が ${bad} こあります` : "\nぜんぶ OK");

@@ -365,6 +365,25 @@ export function attachUri(list, sum, cardOf = () => "", card = null) {
   return r;
 }
 
+/** 粗利に使う原価を、請求と同じ締め月（20日締めなら 21日〜20日）で数えて、請求を工事に結びつける（12/28 持ち主：請求と原価の区切りをそろえる）
+ *  jobs … 請求アプリのお客さんのカードの工事ぜんぶ（全期間の一覧。期間で切った一覧だと、締め月のはしの原価がぬける）
+ *  keep(ym) … その締め月を数えるか（見ている期間の中・日報がはじまった月から・請求が出ている月まで）
+ *  もどり値 { jobs:工事の写し（s.total は締め月で数えた原価。uri・rieki などがつく）, cost:原価の合計（請求がない工事もふくむ）, first, last:原価を数えた締め月, ul:attachUri } */
+export function uriJobs(jobs, sum, keep, cutDay, rates, matDate) {
+  let total = 0, first = "", last = "";
+  const at = d => { const ym = cutMonthOf(d, cutDay); if (!ym || !keep(ym)) return false; if (!first || ym < first) first = ym; if (ym > last) last = ym; return true; };
+  const out = jobs.map(x => {
+    let c = 0;
+    for (const r of x.s.rows) if (at(r.d)) c += laborOf(r, rateFor(rates, r.d));
+    for (const o of x.s.ords) if (at(orderDate(o, matDate))) c += cost(o) || 0;
+    total += c;
+    return { ...x, s: { ...x.s, total: c } };
+  });
+  const ul = attachUri(out, sum, () => "card", "card"), by = new Map(out.map(x => [x.key, x]));
+  for (const x of out) x.uriKeys = x.uriKeys.filter(k => by.get(k).s.total);   // この期間に原価がない相方は、書かない
+  return { jobs: out, cost: total, first, last, ul };
+}
+
 /** 締め月ごとの 請求・原価（グラフ用。12/28 持ち主：粗利率のグラフ）
  *  items … 工事の一覧（x.s.rows・x.s.ords は見ている期間でしぼってある）、bills … jutyuSum の bills、cutDay … 締め日（請求アプリは 20）
  *  → [{ ym, uri, cost, rieki, pct }]（月の順。pct＝粗利率 %、請求がない月は null） */

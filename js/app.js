@@ -7,7 +7,7 @@ import { db, watchConnected } from "./firebase.js";
 import { watchNippo } from "./nippo.js";
 import { watchOrders, watchCommon, watchDaicho } from "./zairyo.js";
 import { watchJutyu } from "./jutyu.js";
-import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, attachUri, CHUBAN_RE, uriByMonth } from "./keisan.js";
+import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, uriJobs, CHUBAN_RE, uriByMonth } from "./keisan.js";
 import { openSettei, repaintSettei } from "./settei.js";
 
 initTheme();
@@ -241,19 +241,16 @@ function uriBand(uri, n, cost, noAmt, sub) {
   const r = uri - cost, pct = uri ? Math.round(r / uri * 100) : 0;
   return `<div class="uriband ${r < 0 ? "minus" : ""}">
     <div><span class="l">請求（請求アプリから）</span><b class="num">${yen(uri)}<small>円</small></b><span class="s">${n}件${noAmt ? `・金額まだ ${noAmt}件` : ""}</span></div>
-    <div><span class="l">${sub ? "結びついた工事の原価" : "原価の合計"}</span><b class="num">${yen(cost)}<small>円</small></b><span class="s">${sub ? "同じ番号の注番（ほかの区分）の分もふくむ" : "労務費＋材料費"}</span></div>
+    <div><span class="l">${sub ? "結びついた工事の原価" : "原価（請求と同じ区切り）"}</span><b class="num">${yen(cost)}<small>円</small></b><span class="s">${uriSpan()}の労務費＋材料費${sub ? "。同じ番号の注番（ほかの区分）の分もふくむ" : ""}</span></div>
     <div class="rieki"><span class="l">粗利（請求 − 原価）</span><b class="num">${r < 0 ? "−" : ""}${yen(Math.abs(r))}<small>円</small></b><span class="s">${uri ? `請求の ${pct}%` : "請求がありません"}</span></div>
-    <p class="hint">${sub ? "この会社の注番に結びついた請求だけです。お客さんぜんたいの請求は、1つ上のカードで。" : `請求は締め日の月（21日〜20日）で数えています。注番や件名に結びついた請求 ${UL.linkedN}件・結びつかない請求 ${UL.unlinkedN}件（${yen(UL.unlinkedYen)}円）。${U.oldN ? `<b>日報がはじまる前（${ymText(uriFrom())}より前）の請求 ${U.oldN}件（${yen(U.oldYen)}円）は、原価がないので入れていません。</b>` : ""}`}</p></div>`;
+    <p class="hint">${sub ? "この会社の注番に結びついた請求だけです。お客さんぜんたいの請求は、1つ上のカードで。" : `原価も請求と同じ 21日〜20日 で数えるので、上の「原価の合計」とは少しちがいます。まだ請求が出ていない分の原価は、次の締め月に入れます。注番や件名に結びついた請求 ${UL.linkedN}件・結びつかない請求 ${UL.unlinkedN}件（${yen(UL.unlinkedYen)}円）。${U.oldN ? `<b>日報がはじまる前（${ymText(uriFrom())}より前）の請求 ${U.oldN}件（${yen(U.oldYen)}円）は、原価がないので入れていません。</b>` : ""}`}</p></div>`;
 }
 
 /* ---------- 粗利率のグラフ（12/28 持ち主：請求アプリのお客さんのカードの、帯のすぐ下） ----------
    全体＝締め月ごとの請求・原価の棒と粗利率の線（SVG）。工事別＝1工事1行の横棒（請求・原価）と粗利率。請求の大きい順 */
 const JUTYU_CUT = 20;   // 請求アプリの締め日（20日締め）。台帳の締め日の設定とは別
 function uriMonthChart() {
-  // 原価は、見ている期間で切らずに締め月ぴったりで数える（今期は 11/1 からだが、請求の11月分は 10/21 から。期間で切ると 10/21〜31 の原価がぬける）
-  const v = PERIOD === "all" ? { tiles: TILES, link: LINK } : uriView("all");
-  const card = v.tiles.find(g => g.c === LINK) || v.tiles.find(g => g.c === v.link), from = uriFrom();
-  const data = uriByMonth(card ? card.items : [], U.bills, JUTYU_CUT, opts().rates, opts().matDate).filter(d => jutyuInPeriod(d.ym, PERIOD, KM()) && d.ym >= from);
+  const from = uriFrom(), data = uriByMonth(UC.jobs, U.bills, JUTYU_CUT, opts().rates, opts().matDate).filter(d => uriKeep(PERIOD)(d.ym));
   if (!data.length) return "";
   const n = data.length, cw = 76, left = 56, top = 30, bh = 150, base = top + bh, W = left + n * cw + 12, H = base + 40;
   const maxY = Math.max(1, ...data.map(d => Math.max(d.uri, d.cost)));
@@ -271,7 +268,7 @@ function uriMonthChart() {
   const pts = data.map((d, i) => (d.pct == null ? null : [left + i * cw + cw / 2, pctY(d.pct), d.pct, d])).filter(Boolean);
   const line = pts.length > 1 ? `<polyline points="${pts.map(p => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="var(--green)" stroke-width="2.5"/>` : "";
   const dots = pts.map(p => `<g><circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="${p[2] < 0 ? "var(--red)" : "var(--green)"}"><title>粗利 ${p[3].rieki < 0 ? "−" : ""}${yen(Math.abs(p[3].rieki))}円</title></circle><text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" class="pct ${p[2] < 0 ? "minus" : ""}">${p[2]}%</text></g>`).join("");
-  return `<div class="urichart"><h4>締め月ごとの 請求・原価・粗利率 <span class="hint">請求も原価も20日締め（前の月の21日〜20日）で数えるので、上の帯の合計とは少しちがいます${data[0].ym === from ? `。${ymText(from)}は日報がはじまった月なので、原価が少なめに出ます` : ""}</span></h4>
+  return `<div class="urichart"><h4>締め月ごとの 請求・原価・粗利率 <span class="hint">請求も原価も20日締め（前の月の21日〜20日）で数えています${data[0].ym === from ? `。${ymText(from)}は日報がはじまった月なので、原価が少なめに出ます` : ""}</span></h4>
     <div class="legend"><span style="--c:var(--blue)">請求</span><span style="--c:var(--accent)">原価（労務費＋材料費）</span><span style="--c:var(--green)">粗利率（線・％）</span></div>
     <div class="scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="締め月ごとの請求・原価・粗利率">${grid}${bars}${line}${dots}</svg></div></div>`;
 }
@@ -296,6 +293,8 @@ let LIST = [];
    U … いま見ている期間の請求のまとめ（jutyuSum）。UL … 結びついた・結びつかない請求の合計（attachUri）
    LINK … 売上・粗利を出すお客さんのカード（最初の画面のカードの名前）。請求アプリの注番の頭2文字が、いちばん多く入っているカード（自動。設定はいらない） */
 let U = { total: 0, n: 0, noAmt: 0, bills: [] }, UL = { linkedYen: 0, linkedN: 0, unlinkedYen: 0, unlinkedN: 0 }, LINK = "", TILES = [];
+// UC … 請求アプリのお客さんの工事と原価を、請求と同じ締め月（21日〜20日）で数えたもの（uriJobs）。粗利はこちらで出す
+let UC = { jobs: [], cost: 0, first: "", last: "" };
 function linkedCardOf(tiles) {
   const pre = new Set();
   for (const r of D.jutyu || []) if (r.ychuban) pre.add(r.ychuban.slice(0, 2));
@@ -306,13 +305,23 @@ function linkedCardOf(tiles) {
 }
 /** 日報がはじまった月（YYYY-MM）。これより前の請求は、原価がないので粗利に入れない（12/28 持ち主） */
 const uriFrom = () => [...((D.nippo && D.nippo.months) || [])].sort()[0] || "";
-/** ある期間の工事の一覧に、請求アプリの請求を結びつける → { list, tiles, link:売上を出すカード, u:jutyuSum, ul:attachUri } */
+/** 請求が出ている、いちばん新しい締め月（金額が入っているもの）。これより後の原価は、まだ請求がないので粗利に入れない */
+const uriLast = () => (D.jutyu || []).filter(r => r.amount != null && /^\d{4}-\d{2}$/.test(r.month)).map(r => r.month).sort().pop() || "";
+/** 粗利に数える締め月か（見ている期間の中・日報がはじまった月から・請求が出ている月まで） */
+const uriKeep = period => { const from = uriFrom(), last = uriLast(), km = KM(); return ym => ym >= from && ym <= last && jutyuInPeriod(ym, period, km); };
+/** ある期間の工事の一覧に、請求アプリの請求を結びつける
+ *  → { list, tiles, link:売上を出すカード, u:jutyuSum, ul:attachUri, uc:uriJobs（請求と同じ締め月で数えた工事と原価） } */
 function uriView(period) {
-  const list = allJobs({ ...opts(), period }), tiles = companyTiles(list), link = linkedCardOf(tiles), cardOf = new Map();
-  for (const g of tiles) for (const x of g.items) cardOf.set(x.key, g.c);
-  const u = jutyuSum(D.jutyu || [], period, KM(), uriFrom());
-  return { list, tiles, link, u, ul: attachUri(list, u, x => cardOf.get(x.key) || "", link || null) };
+  const o = opts(), list = allJobs({ ...o, period }), tiles = companyTiles(list);
+  const allTiles = companyTiles(period === "all" ? list : allJobs({ ...o, period: "all" })), name = linkedCardOf(allTiles);
+  const card = allTiles.find(g => g.c === name), u = jutyuSum(D.jutyu || [], period, KM(), uriFrom());
+  const uc = uriJobs(card ? card.items : [], u, uriKeep(period), JUTYU_CUT, o.rates, o.matDate), by = new Map(uc.jobs.map(x => [x.key, x]));
+  for (const x of list) { const f = by.get(x.key) || {}; x.uri = f.uri || 0; x.uriN = f.uriN || 0; x.uriTwin = f.uriTwin || ""; x.uriKeys = f.uriKeys || []; x.uriBills = f.uriBills || []; x.uriCost = f.uriCost || 0; x.rieki = f.rieki || 0; }
+  const mine = tiles.find(g => g.items.some(x => by.has(x.key)));
+  return { list, tiles, link: mine ? mine.c : "", u, ul: uc.ul, uc };
 }
+/** 粗利の原価を数えた日（例 10/21〜12/20） */
+const uriSpan = (uc = UC) => (uc.first ? `${cutInfo(`cut:${JUTYU_CUT}:${uc.first}`).label.split("〜")[0]}〜${cutInfo(`cut:${JUTYU_CUT}:${uc.last}`).label.split("〜")[1]} ` : "21日〜20日");
 /** そのお客さんの名前（カードか、まとめの中の会社）が、請求アプリのカードの中か */
 const inLink = (c, link = LINK, tiles = TILES) => !!link && (c === link || tiles.some(g => g.c === link && g.sub && g.sub.some(x => x.c === c)));
 /** いま開いている工事の一覧が、請求アプリのカードぜんぶか（まとめの中の、同じ名前の区分ではない） */
@@ -325,7 +334,7 @@ function renderAll() {
   if (!$("#home")) return;
   renderPeriod();
   if (!ready()) { $("#homeBig").innerHTML = ""; $("#tiles").innerHTML = '<div class="empty">読んでいます…</div>'; return; }
-  ({ list: LIST, tiles: TILES, link: LINK, u: U, ul: UL } = uriView(PERIOD));
+  ({ list: LIST, tiles: TILES, link: LINK, u: U, ul: UL, uc: UC } = uriView(PERIOD));
   if (compF) renderJobs(); else if (groupF) renderGroup(); else renderHome();
   if (panelKey && panelOpen()) openJob(panelKey);
 }
@@ -386,7 +395,7 @@ function tileHTML(g, attr, withUri = false) {
       <div><span class="lab">労務費＋材料費</span><b class="num tot">${yen(g.t.labor + g.t.mat)}</b></div>
       <div><span class="lab">金額まだの注文</span><b class="num">${g.t.noPrice || "–"}</b></div></div>
     ${withUri ? `<div class="trows uri"><div><span class="lab">請求（請求アプリから）</span><b class="num">${yen(U.total)}</b></div>
-      <div><span class="lab">粗利（請求 − 原価）</span><b class="num ${U.total - g.t.labor - g.t.mat < 0 ? "minus" : "plus"}">${U.total - g.t.labor - g.t.mat < 0 ? "−" : ""}${yen(Math.abs(U.total - g.t.labor - g.t.mat))}</b></div></div>` : ""}</button>`;
+      <div><span class="lab">粗利（21日〜20日の原価で）</span><b class="num ${U.total - UC.cost < 0 ? "minus" : "plus"}">${U.total - UC.cost < 0 ? "−" : ""}${yen(Math.abs(U.total - UC.cost))}</b></div></div>` : ""}</button>`;
 }
 function gotoJobs(c) { compF = c; seg = "all"; q = ""; $("#q").value = ""; show("jobs"); }
 
@@ -405,7 +414,7 @@ function renderGroup() {
   const g = companyTiles(LIST).find(x => x.sub && x.c === groupF);
   if (!g) { groupF = null; show("home"); return; }
   $("#groupTitle").textContent = `${g.c}（${periodText()}）`;
-  $("#groupBig").innerHTML = big3(g.t, g.items.length) + (uriOn() && g.c === LINK ? uriBand(U.total, U.n, g.t.labor + g.t.mat, U.noAmt, false) + uriMonthChart() + uriJobChart(g.items, false) : "");
+  $("#groupBig").innerHTML = big3(g.t, g.items.length) + (uriOn() && g.c === LINK ? uriBand(U.total, U.n, UC.cost, U.noAmt, false) + uriMonthChart() + uriJobChart(UC.jobs, false) : "");
   wireSplit($("#groupBig")); wireCharts($("#groupBig"));
   $("#groupTiles").innerHTML = g.sub.map(x => tileHTML(x, `data-c="${esc(x.c)}"`)).join("");
   $$("#groupTiles .tile").forEach(b => b.addEventListener("click", () => gotoJobs(b.dataset.c)));
@@ -415,9 +424,9 @@ function renderJobs() {
   const all = LIST.filter(x => x.comp.name === compF);
   $("#jobsTitle").textContent = `${compF}（${periodText()}）`;
   $("#jobsXls").hidden = false;
-  const tj = sumOf(all);
-  $("#jobsBig").innerHTML = big3(tj, all.length) + (isWholeLink() ? uriBand(U.total, U.n, tj.labor + tj.mat, U.noAmt, false) + uriMonthChart() + uriJobChart(all, false)
-    : uriOn() && inLink(compF) ? uriBand(all.reduce((a, x) => a + x.uri, 0), all.reduce((a, x) => a + x.uriN, 0), all.reduce((a, x) => a + (x.uriN ? x.uriCost : 0), 0), 0, true) + uriJobChart(all, true) : "");
+  const tj = sumOf(all), uj = UC.jobs.filter(x => x.comp.name === compF);
+  $("#jobsBig").innerHTML = big3(tj, all.length) + (isWholeLink() ? uriBand(U.total, U.n, UC.cost, U.noAmt, false) + uriMonthChart() + uriJobChart(UC.jobs, false)
+    : uriOn() && inLink(compF) ? uriBand(uj.reduce((a, x) => a + x.uri, 0), uj.reduce((a, x) => a + x.uriN, 0), uj.reduce((a, x) => a + (x.uriN ? x.uriCost : 0), 0), 0, true) + uriJobChart(uj, true) : "");
   wireSplit($("#jobsBig")); wireCharts($("#jobsBig"));
   const c = { open: all.filter(x => !x.closed).length, closed: all.filter(x => x.closed).length, all: all.length };
   if (seg === "open" && !c.open && c.closed) seg = "all";
@@ -496,7 +505,7 @@ function openJob(key) {
   const PCOL = { 工場: "var(--bar)", 現場: "var(--bar2)", その他: "var(--bar3)" };
   const ords = [...s.ords].sort((a, b) => (a.orderedAt || 0) - (b.orderedAt || 0));
   // 請求アプリの請求（この工事に結びつく分。見ている月に合わせる。相方（同じ請求に入るほかの工事）の原価も足して粗利を出す。12/28）
-  const pv = uriOn() ? (panelMonth === PERIOD ? { list: LIST, tiles: TILES, link: LINK } : uriView(panelMonth)) : null;
+  const pv = uriOn() ? (panelMonth === PERIOD ? { list: LIST, tiles: TILES, link: LINK, uc: UC } : uriView(panelMonth)) : null;
   const lx = pv && pv.list.find(x => x.key === key);
   let uriSec = "";
   if (lx && inLink(lx.comp.name, pv.link, pv.tiles)) {
@@ -505,7 +514,7 @@ function openJob(key) {
       uriSec = `<div class="sec"><h4>請求（請求アプリから）</h4><p class="muted">この工事の請求は <b>${esc(tw)}</b> と一緒に出ています。${esc(tw)} を開くと、請求と粗利が見られます。</p></div>`;
     } else {
       const mine = lx.uriBills, uriSum = lx.uri, cost = lx.uriCost, rk = lx.rieki;
-      uriSec = `<div class="sec"><h4>請求と粗利 <span class="hint">請求アプリから。請求は締め日の月で数えます（日報がはじまった${ymText(uriFrom())}から）</span></h4>
+      uriSec = `<div class="sec"><h4>請求と粗利 <span class="hint">請求アプリから。請求も原価も 21日〜20日 の区切りで数えます（${uriSpan(pv.uc).trim()}）</span></h4>
         <table><thead><tr><th>締め月</th><th>工事名（請求アプリ）</th><th class="r">請求（税抜）</th></tr></thead><tbody>
         ${mine.map(b => `<tr><td class="num muted">${esc(ymText(b.month))}</td><td>${esc(b.name)}</td><td class="r num">${yen(b.yen)}円</td></tr>`).join("") || '<tr><td colspan="3" class="muted">この期間の請求はありません</td></tr>'}
         ${mine.length ? `<tr class="sum"><td colspan="2">請求の合計</td><td class="r num">${yen(uriSum)}円</td></tr>
@@ -555,7 +564,7 @@ function exportExcel(list, title, wholeLink = false) {
   const X = window.XLSX;
   if (!X) { toast("Excel の部品がまだ読みこめていません。少し待ってもう一度"); return; }
   const o = opts();
-  const head1 = ["注番", "件名", "お客さん", "担当", "人工", "時間の合計", ...KINDS, "遅刻", "早退", "労務費", "うち工場", "うち現場", "うちその他", "材料費", "金額まだの注文", "請求（請求アプリ）", "粗利"];
+  const head1 = ["注番", "件名", "お客さん", "担当", "人工", "時間の合計", ...KINDS, "遅刻", "早退", "労務費", "うち工場", "うち現場", "うちその他", "材料費", "金額まだの注文", "請求（請求アプリ）", "粗利（21日〜20日の原価で）"];
   const withUri = uriOn() && list.some(x => x.uriN);
   const rows1 = [], rows2 = [], rows3 = [];
   for (const x of [...list].sort((a, b) => (a.no || "~").localeCompare(b.no || "~"))) {
@@ -577,7 +586,7 @@ function exportExcel(list, title, wholeLink = false) {
   rows1.push([]);
   const tu = list.reduce((a, x) => a + x.uri, 0);
   rows1.push(["合計", "", "", "", Math.round(t.ninku * 100) / 100, Math.round(t.hours * 10) / 10, ...KINDS.map(() => ""), "", "", t.labor, t.lp["工場"], t.lp["現場"], t.lp["その他"], t.mat, t.noPrice, ...(withUri ? [tu, tu - list.reduce((a, x) => a + (x.uriN ? x.uriCost : 0), 0)] : ["", ""])]);
-  if (wholeLink) rows1.push([`請求アプリの請求ぜんぶ（${ymText(uriFrom())}から。結びつかない分もふくむ）`, "", "", "", "", "", ...KINDS.map(() => ""), "", "", "", "", "", "", "", "", U.total, U.total - t.labor - t.mat]);
+  if (wholeLink) rows1.push([`請求アプリの請求ぜんぶ（${ymText(uriFrom())}から。結びつかない分もふくむ）`, "", "", "", "", "", ...KINDS.map(() => ""), "", "", "", "", "", "", "", "", U.total, U.total - UC.cost]);
   // 送る用：工事名称・区分ごとの時間・金額（売りの単価。⚙ 設定）
   const cats = URI_CATS.map(([c]) => c);
   const rows0 = [];
