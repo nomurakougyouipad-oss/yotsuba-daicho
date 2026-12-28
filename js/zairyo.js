@@ -41,3 +41,10 @@ export function watchDaicho(cb, onErr) {
 export function watchUriage(cb, onErr) {
   return onValue(ref(db, "daicho/uriage"), s => cb(s.val() || {}), onErr);
 }
+
+/** 請求の一覧を見張る（12/29。請求アプリに入っていないお客さんの、請求書・検収通知書の金額）
+ *  cb([{ id, ym:"YYYY-MM", code:頭2文字（なければ ""）, name:お客さん, title:件名, yen:税抜, job:注番（keisan.js の saleMonths）, doc:書類の種類, date:書類の日付, src:"mail"|"hand", chk:たしかめる理由（あれば、まだ数えない） }]) */
+export function watchSeikyu(cb, onErr) {
+  return onValue(ref(db, "daicho/seikyu"), s => cb(Object.entries(s.val() || {}).map(([id, b]) => ({ id, ...b, yen: Number(b && b.yen) || 0, job: String((b && b.job) || ""), chk: String((b && b.chk) || "") }))
+    .filter(b => /^\d{4}-\d{2}$/.test(b.ym))), onErr);
+}

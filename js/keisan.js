@@ -405,9 +405,14 @@ export function uriByMonth(items, bills, cutDay, rates, matDate) {
    manual … 手入力 {ym: 円}。手入力がある月は、手入力の数字を使う（自動の数字とは足さない。二重に数えないため）
    items … そのお客さんの工事ぜんぶ（全期間）、from … 日報がはじまった月（それより前は原価がないので数えない）
    原価は、売上が入っているいちばん新しい月まで数える。それより後の原価（まだ請求していない分）は mada に出す
-   → { has, sale, cost, rieki, pct, mada, first, last, nManual, months:[{ ym, sale(なければ null), auto, manual, cost, rieki, pct }] } */
+   bills … 請求の一覧（/daicho/seikyu の、そのお客さんの分）[{ ym, job }]。job で、引く原価がきまる：
+     ""＝まとめての請求 … その月までの、ほかの工事の原価を全部引く（いままでと同じ）
+     "注番"（, で2つ以上も可）… その工事の原価だけを、その工事の次の請求の月に入れて引く。おわった工事の、請求のあとの原価は、最後の請求の月に入れる
+     "-"＝注番が分からない1回きりの請求 … 原価は引かない
+     注番つきの請求があるお客さんで、まだ請求していない工事の原価は mada に出す（引かない）
+   → { has, sale, cost, rieki, pct, mada, first, last, nManual, byJob, months:[{ ym, sale(なければ null), auto, manual, cost, rieki, pct }] } */
 export const pctOf = (rieki, sale) => (sale ? Math.round(rieki / sale * 100) : null);
-export function saleMonths({ auto = {}, manual = {}, items = [], period = "all", from = "", cutDay = 0, rates = [], matDate = "ordered", km = DEFAULT_KESSAN_MONTH }) {
+export function saleMonths({ auto = {}, manual = {}, items = [], bills = [], period = "all", from = "", cutDay = 0, rates = [], matDate = "ordered", km = DEFAULT_KESSAN_MONTH }) {
   const okYm = ym => /^\d{4}-\d{2}$/.test(ym) && ym >= from;
   const saleOf = ym => (manual[ym] != null ? num(manual[ym]) : auto[ym] != null ? num(auto[ym]) : null);
   const saleYms = [...new Set([...Object.keys(auto), ...Object.keys(manual)])].filter(ym => okYm(ym) && saleOf(ym) != null).sort();
@@ -417,18 +422,34 @@ export function saleMonths({ auto = {}, manual = {}, items = [], period = "all",
   for (const ym of saleYms) if (jutyuInPeriod(ym, period, km)) at(ym).sale = saleOf(ym);
   const has = Object.keys(m).length > 0;
   let mada = 0;
-  const add = (d, yen) => {
-    const ym = cutDay ? cutMonthOf(d, cutDay) : String(d || "").slice(0, 7);
-    if (!yen || !okYm(ym) || !jutyuInPeriod(ym, period, km)) return;
-    if (!has || ym > lastSale) mada += yen; else at(ym).cost += yen;
-  };
+  const byJob = bills.some(b => b.job), inP = ym => jutyuInPeriod(ym, period, km);
+  // 注番つきの請求：注番 → 請求の月（古い順）。lastAll … まとめての請求・手入力の、いちばん新しい月
+  const jobYms = new Map();
+  let lastAll = byJob ? "" : lastSale;
+  if (byJob) {
+    for (const b of bills) {
+      if (!okYm(b.ym) || b.job === "-") continue;
+      if (!b.job) { if (b.ym > lastAll) lastAll = b.ym; continue; }
+      for (const no of String(b.job).split(",").map(t => t.trim()).filter(Boolean)) jobYms.set(no, [...new Set([...(jobYms.get(no) || []), b.ym])].sort());
+    }
+    for (const ym of Object.keys(manual)) if (manual[ym] != null && okYm(ym) && ym > lastAll) lastAll = ym;
+  }
   for (const x of items) {
+    const yms = jobYms.get(x.no);
+    const add = (d, yen) => {
+      const ym = cutDay ? cutMonthOf(d, cutDay) : String(d || "").slice(0, 7);
+      if (!yen || !okYm(ym)) return;
+      const b = yms && (yms.find(v => v >= ym) || (x.closed ? yms[yms.length - 1] : ""));
+      if (b) { if (inP(b)) at(b).cost += yen; return; }
+      if (!inP(ym)) return;
+      if (!has || ym > lastAll) mada += yen; else at(ym).cost += yen;
+    };
     for (const r of x.s.rows) add(r.d, laborOf(r, rateFor(rates, r.d)));
     for (const o of x.s.ords) add(orderDate(o, matDate), cost(o) || 0);
   }
   const months = Object.values(m).sort((a, b) => a.ym.localeCompare(b.ym)).map(v => { const rieki = (v.sale || 0) - v.cost; return { ...v, rieki, pct: pctOf(rieki, v.sale) }; });
   const sale = months.reduce((a, v) => a + (v.sale || 0), 0), c = months.reduce((a, v) => a + v.cost, 0);
-  return { has, sale, cost: c, rieki: sale - c, pct: pctOf(sale - c, sale), mada, first: months.length ? months[0].ym : "", last: months.length ? months[months.length - 1].ym : "", lastSale, nManual: months.filter(v => v.manual != null).length, months };
+  return { has, sale, cost: c, rieki: sale - c, pct: pctOf(sale - c, sale), mada, first: months.length ? months[0].ym : "", last: months.length ? months[months.length - 1].ym : "", lastSale, nManual: months.filter(v => v.manual != null).length, byJob, months };
 }
 
 /** 手で打った金額 → 円（整数）。「1,200,000」「１２０万」「120万円」「¥1200000」が読める。空なら null、読めなければ NaN */

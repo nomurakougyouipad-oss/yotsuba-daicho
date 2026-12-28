@@ -5,7 +5,7 @@ import { whoAmI, register, errorText } from "./touroku.js";
 import { ref, set, update, push, remove } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js";
 import { db, watchConnected } from "./firebase.js";
 import { watchNippo } from "./nippo.js";
-import { watchOrders, watchCommon, watchDaicho, watchUriage } from "./zairyo.js";
+import { watchOrders, watchCommon, watchDaicho, watchUriage, watchSeikyu } from "./zairyo.js";
 import { watchJutyu } from "./jutyu.js";
 import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, uriJobs, CHUBAN_RE, saleMonths } from "./keisan.js";
 import { openSettei, repaintSettei } from "./settei.js";
@@ -82,7 +82,7 @@ function showCode(me) {
 }
 
 /* ---------- 登録ずみ：原価の画面 ---------- */
-const D = { me: null, nippo: null, orders: null, ordersErr: "", common: null, daicho: null, connected: null, jutyu: null, jutyuErr: "", uriage: null, uriageErr: "" };
+const D = { me: null, nippo: null, orders: null, ordersErr: "", common: null, daicho: null, connected: null, jutyu: null, jutyuErr: "", uriage: null, uriageErr: "", seikyu: null, seikyuErr: "" };
 // 期間："all"（工事の全期間）・"YYYY-MM"（月）・"fy:YYYY"（決算期）。最初の画面は今期から（11/5 持ち主）。工事のくわしい画面は全期間から
 const KM = () => (D.daicho && D.daicho.settei && Number(D.daicho.settei.kessanMonth)) || DEFAULT_KESSAN_MONTH;
 const thisFY = () => "fy:" + fiscalYearOf(ymd(Date.now()), KM());
@@ -188,6 +188,8 @@ function showApp(me) {
   watchJutyu(v => { D.jutyu = v; D.jutyuErr = ""; renderAll(); repaintSettei(D); }, err => { D.jutyu = D.jutyu || []; D.jutyuErr = /permission|insufficient/i.test(String(err && (err.code || err.message))) ? "perm" : String((err && err.message) || err); renderAll(); repaintSettei(D); });
   // 手入力の売上（12/29）。ルールにまだ無いときは permission → 自動の売上だけで動く
   watchUriage(v => { D.uriage = v; D.uriageErr = ""; renderAll(); }, err => { D.uriage = D.uriage || {}; D.uriageErr = /permission/i.test(String(err && err.message)) ? "perm" : String((err && err.message) || err); renderAll(); });
+  // 請求の一覧（12/29）。読めないときも、ほかは動く
+  watchSeikyu(v => { D.seikyu = v; D.seikyuErr = ""; renderAll(); }, err => { D.seikyu = D.seikyu || []; D.seikyuErr = String((err && err.message) || err); renderAll(); });
   renderAll();
 }
 
@@ -212,6 +214,7 @@ function renderNotes() {
   if (D.commonErr === "perm") n.push('<div class="note bad"><b>注番の会社の表（/common）を読む許可がまだです。</b>お客さんの名前が「頭文字 ○○」になります。</div>');
   if (D.jutyuErr === "perm") n.push('<div class="note bad"><b>請求アプリ（受注の一覧）を読む許可がまだです。</b>売上は手入力した分だけになります（原価はふつうに見られます）。</div>');
   else if (D.jutyuErr) n.push(`<div class="note"><b>請求アプリが読めません。</b>売上は手入力した分だけになります。${esc(D.jutyuErr)}</div>`);
+  if (D.seikyuErr) n.push(`<div class="note"><b>請求の一覧が読めません。</b>請求アプリと手入力の売上だけを出しています。${esc(D.seikyuErr)}</div>`);
   if (D.daicho && !Object.keys(D.daicho.rates || {}).length) n.push('<div class="note">単価はまだ決めていないので、<b>全部 1時間 2,500円</b>（1工数 20,000円）で計算しています。⚙ 設定で変えられます。</div>');
   el.innerHTML = n.join("");
 }
@@ -307,15 +310,31 @@ function linkedCardOf(tiles) {
 /** 日報がはじまった月（YYYY-MM）。これより前の請求は、原価がないので粗利に入れない（12/28 持ち主） */
 const uriFrom = () => [...((D.nippo && D.nippo.months) || [])].sort()[0] || "";
 /* ---------- お客さんのカードと売上（12/29 持ち主：いちばん上に売上と粗利。手入力もできるように） ----------
-   CARDS … 全期間の、お客さんのカード [{ key, c, link, items, subs }]（注番なし・固定の注番は入れない）
+   CARDS … 全期間の、お客さんのカード [{ key, c, link, items, subs, bills }]（注番なし・固定の注番は入れない）
+   bills … 請求の一覧（/daicho/seikyu）の、そのお客さんの分（12/29）。工事が台帳にないお客さんは、請求だけのカードができる
    key … 手入力の売上を入れる場所の名前。1つの会社は頭2文字（名前を直しても変わらない）、まとめは "g_まとめの名前" */
 let CARDS = [];
 const safeKey = s => String(s).replace(/[.#$\[\]\/]/g, "＿").slice(0, 58);
 function cardsOf(allTiles) {
   const link = linkedCardOf(allTiles);
-  return allTiles.filter(g => g.sub || (g.code && g.code !== "固定"))
-    .map(g => ({ key: g.sub || g.code === "map" ? "g_" + safeKey(g.c) : g.code, c: g.c, link: g.c === link, items: g.items, subs: (g.sub || []).map(x => (x.code === "map" ? "g_" + safeKey(x.c) : x.code)) }));
+  const cards = allTiles.filter(g => g.sub || (g.code && g.code !== "固定"))
+    .map(g => ({ key: g.sub || g.code === "map" ? "g_" + safeKey(g.c) : g.code, c: g.c, link: g.c === link, items: g.items, subs: (g.sub || []).map(x => (x.code === "map" ? "g_" + safeKey(x.c) : x.code)), bills: [] }));
+  for (const b of D.seikyu || []) {
+    if (b.chk) continue;   // たしかめてから数える
+    let c = cardOfBill(b, cards);
+    if (!c) cards.push(c = { key: b.code || "g_" + safeKey(b.name), c: (((D.common && D.common.kaisha) || {})[b.code] || {}).name || b.name || b.code, link: false, items: [], subs: [], bills: [] });
+    if (!c.link) c.bills.push(b);
+  }
+  return cards;
 }
+/** 請求の一覧の1件が、どのお客さんのカードか（頭2文字 → なければ名前） */
+function cardOfBill(b, cards = CARDS) {
+  const k = "g_" + safeKey(b.name || "");
+  return (b.code && cards.find(c => c.key === b.code || c.subs.includes(b.code))) || (b.name && cards.find(c => c.c === b.name || c.key === k || c.subs.includes(k))) || null;
+}
+/** たしかめてから数える請求（見積書しか無い・読みとりがあやしい・請求アプリと二重になる）。まだ合計に入れていない */
+const chkBills = () => (D.seikyu || []).map(b => ({ ...b, card: cardOfBill(b) })).map(b => (b.card && b.card.link ? { ...b, twin: true, chk: "請求アプリに入っているお客さんなので、入れると二重になります" } : b))
+  .filter(b => b.chk).sort((a, b) => a.ym.localeCompare(b.ym) || String(a.name).localeCompare(String(b.name), "ja"));
 /** いま見ている期間のカード（タイル）→ 全期間のカード */
 const cardOfTile = g => CARDS.find(c => g.items.length && c.items.some(x => x.key === g.items[0].key)) || null;
 /** そのお客さんの手入力 {ym: 円}。まとめのカードに無い月は、中の会社に入れてあった分を足す（あとからまとめたとき消えないように。請求アプリのお客さんは自動と二重になるので足さない） */
@@ -328,16 +347,17 @@ function manualOf(card) {
   }
   return out;
 }
-/** 請求アプリの月ごとの合計 {ym: 円}（金額が入っているものだけ） */
+/** 自動の売上、月ごとの合計 {ym: 円}。請求アプリのお客さんは請求アプリ（金額が入っているものだけ）、ほかは請求の一覧 */
 function autoOf(card) {
   const out = {};
+  if (!card.link) for (const b of card.bills) out[b.ym] = (out[b.ym] || 0) + b.yen;
   if (card.link) for (const r of D.jutyu || []) if (r.amount != null && /^\d{4}-\d{2}$/.test(r.month)) out[r.month] = (out[r.month] || 0) + r.amount;
   return out;
 }
 /** そのお客さんの、ある期間の 売上・原価・粗利（keisan.js の saleMonths） */
 function saleView(card, period) {
   const o = opts();
-  return saleMonths({ auto: autoOf(card), manual: manualOf(card), items: card.items, period, from: uriFrom(), cutDay: card.link ? JUTYU_CUT : 0, rates: o.rates, matDate: o.matDate, km: KM() });
+  return saleMonths({ auto: autoOf(card), manual: manualOf(card), items: card.items, bills: card.bills, period, from: uriFrom(), cutDay: card.link ? JUTYU_CUT : 0, rates: o.rates, matDate: o.matDate, km: KM() });
 }
 /** どのカードにも入らない手入力（お客さんのまとめ方を変えたとき） */
 function orphanSales() {
@@ -355,6 +375,13 @@ initUriage({
   save: (ym, card, v) => {
     const p = ref(db, `daicho/uriage/${ym}/${card.key}`);
     return v == null ? remove(p) : set(p, { yen: v, name: String(card.c).slice(0, 60), at: Date.now(), by: String((D.me && D.me.name) || "").slice(0, 40) });
+  },
+  chk: chkBills,
+  /** 請求の一覧に1件入れる・直す（b が null なら消す） */
+  saveBill: (id, b) => {
+    if (!b) return remove(ref(db, "daicho/seikyu/" + id));
+    const v = { ym: b.ym, code: b.code || "", name: String(b.name || "").slice(0, 60), title: String(b.title || "").slice(0, 100), yen: b.yen, job: String(b.job || "").slice(0, 200), doc: String(b.doc || "").slice(0, 40), date: b.date || "", src: b.src || "hand", at: Date.now(), by: String((D.me && D.me.name) || "").slice(0, 40) };
+    return id ? set(ref(db, "daicho/seikyu/" + id), v) : set(push(ref(db, "daicho/seikyu")), v);
   },
 });
 
@@ -385,7 +412,7 @@ function renderAll() {
   renderNotes();
   if (!$("#home")) return;
   renderPeriod();
-  if (!ready() || D.jutyu === null || D.uriage === null) { $("#homeUri").innerHTML = ""; $("#homeBig").innerHTML = ""; $("#tiles").innerHTML = '<div class="empty">読んでいます…</div>'; return; }
+  if (!ready() || D.jutyu === null || D.uriage === null || D.seikyu === null) { $("#homeUri").innerHTML = ""; $("#homeBig").innerHTML = ""; $("#tiles").innerHTML = '<div class="empty">読んでいます…</div>'; return; }
   ({ list: LIST, tiles: TILES, link: LINK, u: U, ul: UL, uc: UC, cards: CARDS } = uriView(PERIOD));
   if (compF) renderJobs(); else if (groupF) renderGroup(); else renderHome();
   if (panelKey && panelOpen()) openJob(panelKey);
@@ -451,21 +478,22 @@ function tileHTML(g, attr, card = null) {
     <div class="trows"><div><span class="lab">工事</span><b class="num">${g.items.length}</b></div>
       <div><span class="lab">労務費＋材料費</span><b class="num tot">${yen(g.t.labor + g.t.mat)}</b></div>
       <div><span class="lab">金額まだの注文</span><b class="num">${g.t.noPrice || "–"}</b></div></div>
-    ${v ? tileRiekiHTML(v, k + ":rieki", card.link && UC.first ? uriSpan().trim() + "の" : "") : ""}</div>`;
+    ${v ? tileRiekiHTML(v, k + ":rieki", card.link && UC.first ? uriSpan().trim() + "の" : v.byJob ? "請求した工事の" : "") : ""}</div>`;
 }
 /** お客さん1つの「売上 − 原価 ＝ 粗利」の帯と、月ごとのグラフ。売上がまだなら、入れるボタンだけ */
 function cardSale(el, card) {
   if (!card) { el.innerHTML = ""; return; }
   const v = saleView(card, PERIOD), link = card.link, kara = v.months.filter(m => m.sale == null && m.cost);
+  const nb = card.bills.filter(b => v.months.some(m => m.ym === b.ym && m.manual == null)).length;
   swapHTML(el, heroHTML(v, {
     key: `c:${PERIOD}:${card.key}`, title: "売上と粗利", when: periodText(), edit: card.key,
-    saleSub: link ? `請求 ${U.n}件${U.noAmt ? `（金額まだ ${U.noAmt}件）` : ""}${v.nManual ? "・手入力あり" : ""}` : "手入力",
-    costLab: link && UC.first ? `原価（${uriSpan().trim()}）` : "原価",
+    saleSub: link ? `請求 ${U.n}件${U.noAmt ? `（金額まだ ${U.noAmt}件）` : ""}${v.nManual ? "・手入力あり" : ""}` : nb ? `請求 ${nb}件${v.nManual ? "・手入力あり" : ""}` : "手入力",
+    costLab: link && UC.first ? `原価（${uriSpan().trim()}）` : v.byJob ? "原価（請求した工事の分）" : "原価",
     warn: kara.length ? [`売上が空の月があります：${kara.map(m => `${+m.ym.slice(5)}月（原価 ${yen(m.cost)}円）`).join("・")}`] : [],
     notes: [
-      link ? "売上は、請求アプリの金額（税抜）が自動で入ります。手入力した月は、手入力の数字を使います。" : "売上は、手入力の金額（税抜）です。",
-      link ? "原価も請求と同じ 21日〜20日 で数えるので、下の「原価の合計」とは少しちがいます。" : "原価は、月の1日〜末日で数えます。",
-      v.mada ? `まだ売上が入っていない、新しい分の原価 ${yen(v.mada)}円 は、粗利に入れていません。` : "",
+      link ? "売上は、請求アプリの金額（税抜）が自動で入ります。手入力した月は、手入力の数字を使います。" : card.bills.length ? "売上は、請求書や検収通知書の金額（税抜）です。手入力した月は、手入力の数字を使います。" : "売上は、手入力の金額（税抜）です。",
+      link ? "原価も請求と同じ 21日〜20日 で数えるので、下の「原価の合計」とは少しちがいます。" : v.byJob ? "原価は、請求した工事の分だけを引いています。" : "原価は、月の1日〜末日で数えます。",
+      v.mada ? `${v.byJob ? "まだ請求していない工事の原価" : "まだ売上が入っていない、新しい分の原価"} ${yen(v.mada)}円 は、粗利に入れていません。` : "",
       link ? `注番や件名に結びついた請求 ${UL.linkedN}件・結びつかない請求 ${UL.unlinkedN}件（${yen(UL.unlinkedYen)}円）。どちらも売上に入っています。` : "",
       link && U.oldN ? `<b>日報がはじまる前（${ymText(uriFrom())}より前）の請求 ${U.oldN}件（${yen(U.oldYen)}円）は、原価がないので入れていません。</b>` : "",
       link && v.first === uriFrom() ? `${ymText(uriFrom())}は日報がはじまった月なので、原価が少なめに出ます。` : "",
@@ -480,15 +508,18 @@ function renderHome() {
   const names = on.map(x => esc(x.c.c)), who = names.length > 3 ? `${names.slice(0, 3).join("・")} など${names.length}つ` : names.join("・");
   swapHTML($("#homeUri"), heroHTML(t, {
     key: `home:${PERIOD}`, title: "売上と粗利", when: periodText(), edit: "",
-    saleSub: `${who}の分`, costLab: "原価（左の売上の分だけ）",
+    saleSub: `${who}の分`, costLab: "原価（左の売上の分だけ）", todo: chkBills().length,
   }));
   wireUriage($("#homeUri"));
   $("#homeBig").innerHTML = big3(sumOf(LIST), LIST.length);
   wireSplit($("#homeBig"));
-  $("#tiles").innerHTML = arr.map(g => tileHTML(g, g.sub ? `data-g="${esc(g.c)}"` : `data-c="${esc(g.c)}"`, cardOfTile(g))).join("")
+  // この期間に工事はないが、売上はあるお客さん（工事が前の期におわった・注番がない）も、カードを出す
+  const seen = new Set(arr.map(g => cardOfTile(g)).filter(Boolean).map(c => c.key));
+  const more = on.filter(x => !seen.has(x.c.key)).map(({ c }) => tileHTML({ c: c.c, code: /^[A-Z]{2}$/.test(c.key) ? c.key : "", items: [], t: sumOf([]), sub: null }, c.subs.length ? `data-sale="${esc(c.key)}"` : `data-c="${esc(c.c)}"`, c));
+  $("#tiles").innerHTML = arr.map(g => tileHTML(g, g.sub ? `data-g="${esc(g.c)}"` : `data-c="${esc(g.c)}"`, cardOfTile(g))).concat(more).join("")
     || `<div class="empty">${esc(periodText())}の記録はありません</div>`;
   $$("#tiles .tile-go").forEach(b => b.addEventListener("click", () => {
-    if (b.dataset.g) { groupF = b.dataset.g; show("group"); } else gotoJobs(b.dataset.c);
+    if (b.dataset.g) { groupF = b.dataset.g; show("group"); } else if (b.dataset.c) gotoJobs(b.dataset.c);
   }));
   wireUriage($("#tiles"));
 }
@@ -509,7 +540,7 @@ function renderJobs() {
   $("#jobsTitle").textContent = `${compF}（${periodText()}）`;
   $("#jobsXls").hidden = false;
   const tj = sumOf(all), uj = UC.jobs.filter(x => x.comp.name === compF), part = !!groupF;   // part … まとめの中の1つの会社
-  cardSale($("#jobsUri"), part || !all.length ? null : cardOfTile({ items: all }));
+  cardSale($("#jobsUri"), part ? null : all.length ? cardOfTile({ items: all }) : CARDS.find(c => c.c === compF) || null);
   $("#jobsBig").innerHTML = (part && uriOn() && inLink(compF) ? uriBand(uj.reduce((a, x) => a + x.uri, 0), uj.reduce((a, x) => a + x.uriN, 0), uj.reduce((a, x) => a + (x.uriN ? x.uriCost : 0), 0)) : "")
     + big3(tj, all.length) + (isWholeLink() ? uriJobChart(UC.jobs, false) : uriOn() && inLink(compF) ? uriJobChart(uj, true) : "");
   wireSplit($("#jobsBig")); wireCharts($("#jobsBig"));
