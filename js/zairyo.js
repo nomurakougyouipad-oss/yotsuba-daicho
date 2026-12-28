@@ -35,3 +35,9 @@ export function watchDaicho(cb, onErr) {
   const offs = ["rates", "settei", "freeMap", "groups"].map(k => onValue(ref(db, "daicho/" + k), s => { v[k] = s.val() || {}; emit(); }, onErr));
   return () => offs.forEach(f => f());
 }
+
+/** 手入力の売上を見張る（12/29）。cb({ "YYYY-MM": { お客さんのキー: { yen, name, at, by } } })
+ *  ほかの設定（watchDaicho）とは分けて読む：ルールにまだ無いとき（permission）でも、台帳のほかの所は動くように */
+export function watchUriage(cb, onErr) {
+  return onValue(ref(db, "daicho/uriage"), s => cb(s.val() || {}), onErr);
+}
