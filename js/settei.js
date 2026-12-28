@@ -173,7 +173,7 @@ function paintCode(body) {
 }
 
 /* ---------- 今すぐ保存（台帳の自分のデータを、このパソコンにファイルで） ---------- */
-const PATHS = [["daicho/rates", "単価（いつから）"], ["daicho/settei", "設定（決算月・締め日・送る表の単価・材料費の月）"], ["daicho/freeMap", "注番なし・固定の注番の割りあて"], ["daicho/groups", "お客さんのまとめ"], ["daicho/devices", "登録した端末"]];
+const PATHS = [["daicho/rates", "単価（いつから）"], ["daicho/settei", "設定（決算月・締め日・送る表の単価・材料費の月）"], ["daicho/freeMap", "注番なし・固定の注番の割りあて"], ["daicho/groups", "お客さんのまとめ"], ["daicho/uriage", "手入力の売上"], ["daicho/devices", "登録した端末"]];
 function paintSave(body, me) {
   body.innerHTML = `
     <div class="sec"><h4>台帳のデータを、このパソコンに保存する</h4>
@@ -185,7 +185,10 @@ function paintSave(body, me) {
     go.disabled = true; err.textContent = "";
     try {
       const data = {};
-      for (const [p] of PATHS) data[p] = (await get(ref(db, p))).val();
+      for (const [p] of PATHS) {
+        try { data[p] = (await get(ref(db, p))).val(); }
+        catch (ex) { if (p !== "daicho/uriage") throw ex; data[p] = null; }   // 手入力の売上は、ルールに足すまで読めない（ほかの保存は止めない）
+      }
       const now = new Date(), pad = x => String(x).padStart(2, "0");
       const name = `daicho-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
       const blob = new Blob([JSON.stringify({ app: "yotsuba-daicho", kind: "backup", version: 1, savedAt: now.toISOString(), savedBy: me.name || "", data }, null, 1)], { type: "application/json" });

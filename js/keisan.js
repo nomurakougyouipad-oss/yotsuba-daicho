@@ -399,6 +399,62 @@ export function uriByMonth(items, bills, cutDay, rates, matDate) {
     .map(v => ({ ...v, rieki: v.uri - v.cost, pct: v.uri ? Math.round((v.uri - v.cost) / v.uri * 100) : null }));
 }
 
+/* ---------- 売上（自動＋手入力）と粗利（12/29 持ち主：いちばん上に売上と粗利。手入力もできるように） ----------
+   売上の月は「請求の月」。請求アプリのお客さんは20日締め（cutDay=20）、ほかのお客さんはカレンダーの月（cutDay=0）
+   auto … 請求アプリの月ごとの合計 {ym: 円}（請求アプリに入っていないお客さんは {}）
+   manual … 手入力 {ym: 円}。手入力がある月は、手入力の数字を使う（自動の数字とは足さない。二重に数えないため）
+   items … そのお客さんの工事ぜんぶ（全期間）、from … 日報がはじまった月（それより前は原価がないので数えない）
+   原価は、売上が入っているいちばん新しい月まで数える。それより後の原価（まだ請求していない分）は mada に出す
+   → { has, sale, cost, rieki, pct, mada, first, last, nManual, months:[{ ym, sale(なければ null), auto, manual, cost, rieki, pct }] } */
+export const pctOf = (rieki, sale) => (sale ? Math.round(rieki / sale * 100) : null);
+export function saleMonths({ auto = {}, manual = {}, items = [], period = "all", from = "", cutDay = 0, rates = [], matDate = "ordered", km = DEFAULT_KESSAN_MONTH }) {
+  const okYm = ym => /^\d{4}-\d{2}$/.test(ym) && ym >= from;
+  const saleOf = ym => (manual[ym] != null ? num(manual[ym]) : auto[ym] != null ? num(auto[ym]) : null);
+  const saleYms = [...new Set([...Object.keys(auto), ...Object.keys(manual)])].filter(ym => okYm(ym) && saleOf(ym) != null).sort();
+  const lastSale = saleYms[saleYms.length - 1] || "";
+  const m = {};
+  const at = ym => (m[ym] = m[ym] || { ym, sale: null, auto: auto[ym] != null ? num(auto[ym]) : null, manual: manual[ym] != null ? num(manual[ym]) : null, cost: 0 });
+  for (const ym of saleYms) if (jutyuInPeriod(ym, period, km)) at(ym).sale = saleOf(ym);
+  const has = Object.keys(m).length > 0;
+  let mada = 0;
+  const add = (d, yen) => {
+    const ym = cutDay ? cutMonthOf(d, cutDay) : String(d || "").slice(0, 7);
+    if (!yen || !okYm(ym) || !jutyuInPeriod(ym, period, km)) return;
+    if (!has || ym > lastSale) mada += yen; else at(ym).cost += yen;
+  };
+  for (const x of items) {
+    for (const r of x.s.rows) add(r.d, laborOf(r, rateFor(rates, r.d)));
+    for (const o of x.s.ords) add(orderDate(o, matDate), cost(o) || 0);
+  }
+  const months = Object.values(m).sort((a, b) => a.ym.localeCompare(b.ym)).map(v => { const rieki = (v.sale || 0) - v.cost; return { ...v, rieki, pct: pctOf(rieki, v.sale) }; });
+  const sale = months.reduce((a, v) => a + (v.sale || 0), 0), c = months.reduce((a, v) => a + v.cost, 0);
+  return { has, sale, cost: c, rieki: sale - c, pct: pctOf(sale - c, sale), mada, first: months.length ? months[0].ym : "", last: months.length ? months[months.length - 1].ym : "", lastSale, nManual: months.filter(v => v.manual != null).length, months };
+}
+
+/** 手で打った金額 → 円（整数）。「1,200,000」「１２０万」「120万円」「¥1200000」が読める。空なら null、読めなければ NaN */
+export function parseYen(text) {
+  let s = String(text ?? "").normalize("NFKC").replace(/[,、\s¥\\円]/g, "");
+  if (!s) return null;
+  let k = 1;
+  if (/億$/.test(s)) { k = 1e8; s = s.slice(0, -1); } else if (/万$/.test(s)) { k = 1e4; s = s.slice(0, -1); }
+  return /^\d+(\.\d+)?$/.test(s) ? Math.round(Number(s) * k) : NaN;
+}
+
+/** グラフの目もり（きりのよい数）。max をこえるまでの [0, …]。例 28,830,000 → 0・1000万・2000万・3000万 */
+export function niceTicks(max) {
+  const m = Math.max(1, max), raw = m / 3, pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(x => x * pow).find(x => x >= raw);
+  const out = [0];
+  while (out[out.length - 1] < m) out.push(out.length * step);
+  return out;
+}
+
+/** 期の12か月 ["2026-11", …, "2027-10"] */
+export function fyMonths(period, km = DEFAULT_KESSAN_MONTH) {
+  const [y, m] = fyInfo(period, km).from.split("-").map(Number);
+  return Array.from({ length: 12 }, (_, i) => { const n = m - 1 + i; return `${y + Math.floor(n / 12)}-${pad2(n % 12 + 1)}`; });
+}
+
 /** 記録のある期（新しい順）["fy:2027","fy:2026"…] */
 export function fiscalYearsOf(rows, orders, matDate, km = DEFAULT_KESSAN_MONTH) {
   const s = new Set();

@@ -1,6 +1,6 @@
 // 計算のたしかめ（ブラウザも Firebase もいらない）：node tools/test-keisan.mjs
 // 「OK」が並べばよい。「NG」が出たら js/keisan.js を直す
-import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth, uriJobs } from "../js/keisan.js";
+import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth, uriJobs, saleMonths, parseYen, niceTicks, fyMonths } from "../js/keisan.js";
 
 let bad = 0;
 const eq = (name, got, want) => {
@@ -244,6 +244,31 @@ eq("月がこわれていたら入らない", jutyuInPeriod("", "2026-11"), fals
   eq("この期間に原価がない相方は、書かない", v.jobs[2].uriKeys, []);
   eq("もとの工事の原価（1日〜月末）は変えない", jobs[0].s.total, 999999);
 }
+
+// 17) 売上（自動＋手入力）と粗利（12/29）
+{
+  const R = (d, h) => ({ d, n: "見本A", no: "AA26001", h: { 平日工場: h } }), t = rateTable(null);
+  const items = [{ key: "AA26001", no: "AA26001", s: { rows: [R("2026-10-25", 8), R("2026-11-15", 8), R("2026-11-25", 4), R("2026-12-25", 2)], ords: [{ orderedAt: new Date(2026, 11, 5).getTime(), nouhin: 3000 }] } }];
+  const base = { items, period: "fy:2027", from: "2026-10", cutDay: 20, rates: t, matDate: "ordered", km: 10 };
+  const a = saleMonths({ ...base, auto: { "2026-09": 999999, "2026-10": 5, "2026-11": 100000, "2026-12": 50000 } });
+  eq("自動だけ：11月・12月（日報の前と、前の期は入れない）", a.months.map(m => [m.ym, m.sale, m.cost]), [["2026-11", 100000, 40000], ["2026-12", 50000, 13000]]);
+  eq("合計・粗利・粗利率", [a.sale, a.cost, a.rieki, a.pct], [150000, 53000, 97000, 65]);
+  eq("売上がまだの新しい分の原価（12/25 の2時間）は mada", a.mada, 5000);
+  const jobs = items.map(x => ({ ...x, comp: {}, free: false })), uj = uriJobs(jobs, jutyuSum([], "fy:2027", 10), ym => ym >= "2026-10" && ym <= "2026-12" && jutyuInPeriod(ym, "fy:2027", 10), 20, t, "ordered");
+  eq("工事ごとの原価の合計と同じ", uj.cost, a.cost);
+  const b = saleMonths({ ...base, auto: { "2026-11": 100000, "2026-12": 50000 }, manual: { "2026-12": 80000 } });
+  eq("手入力がある月は手入力を使う（足さない）", [b.sale, b.nManual, b.months[1].auto, b.months[1].manual], [180000, 1, 50000, 80000]);
+  const c = saleMonths({ ...base, manual: { "2027-01": 10000 } });
+  eq("手入力を先の月に入れると、そこまでの原価を数える", [c.sale, c.cost, c.mada, c.pct], [10000, 58000, 0, -480]);
+  const d = saleMonths({ ...base, cutDay: 0, manual: { "2026-12": 20000 } });
+  eq("カレンダーの月で数える（ほかのお客さん）", d.months.map(m => [m.ym, m.sale, m.cost]), [["2026-11", null, 30000], ["2026-12", 20000, 8000]]);
+  const e = saleMonths({ ...base });
+  eq("売上がなければ has は false・原価は mada だけ", [e.has, e.sale, e.cost, e.mada], [false, 0, 0, 58000]);
+  eq("0円の手入力も「入っている」", saleMonths({ ...base, auto: { "2026-11": 100 }, manual: { "2026-11": 0 } }).sale, 0);
+}
+eq("金額の読み方", ["1,200,000", "１２０万円", "¥5000", "1.5億", "", "  ", "あ", "12-3"].map(parseYen), [1200000, 1200000, 5000, 150000000, null, null, NaN, NaN]);
+eq("目もりはきりのよい数", niceTicks(28830000), [0, 10000000, 20000000, 30000000]);
+eq("期の12か月", [fyMonths("fy:2027", 10)[0], fyMonths("fy:2027", 10)[2], fyMonths("fy:2027", 10)[11], fyMonths("fy:2027", 12)[0]], ["2026-11", "2027-01", "2027-10", "2027-01"]);
 
 console.log(bad ? `\nNG が ${bad} こあります` : "\nぜんぶ OK");
 process.exit(bad ? 1 : 0);

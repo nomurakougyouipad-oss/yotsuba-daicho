@@ -1,0 +1,283 @@
+// 売上と粗利の見せ方（12/29 持ち主）── いちばん上の「売上 − 原価 ＝ 粗利」・月ごとのグラフ・売上を入れる画面・数字がふえる動き
+// - 計算は keisan.js（saleMonths）。このファイルは見せるだけ。Firebase への書きこみは app.js の saveSale を呼ぶ
+// - 「お客さん」＝最初の画面のカード1枚。{ key, c:名前, link:請求アプリのお客さんか, items }
+import { $, $$, esc, yen, ymText, openPanel, setOnPanelClose, toast } from "./common.js";
+import { cutInfo, fyInfo, fyMonths, niceTicks, parseYen, pctOf } from "./keisan.js";
+
+/** app.js からもらう物：cards()・view(card, period)・save(ym, card, yen|null)・fy()・km()・nippoFrom()・status()・period() */
+let X = null;
+export const initUriage = ctx => { X = ctx; };
+
+const minus = n => (n < 0 ? "−" : "") + yen(Math.abs(n));
+/** 円 → 「2,883万」「1.2億」（グラフの字） */
+const man = v => (v >= 1e8 ? `${(Math.round(v / 1e6) / 100).toLocaleString("ja-JP")}億` : v >= 1e4 ? `${Math.round(v / 1e4).toLocaleString("ja-JP")}万` : yen(v));
+/** 粗利率の字（マイナスの印をほかの数字とそろえる） */
+export const pctTx = p => (p == null ? "—" : `${p < 0 ? "−" : ""}${Math.abs(p)}%`);
+/** その月に数える日（請求アプリのお客さんは 21日〜20日、ほかはカレンダーの月） */
+const spanOf = (ym, link) => (link ? cutInfo(`cut:20:${ym}`).label : `${+ym.slice(5)}/1〜末日`);
+
+/* ---------- 数字がふえる動き ----------
+   live(key, 値) … その場所の数字。前に見せた数字から変わったら、数えあがるように動かして「＋○円」をしばらく出す。
+   key に期間を入れておく（期間を切りかえただけのときは動かさない） */
+const LV = new Map();
+let raf = 0, LAST_CHANGE = 0;
+const STILL = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+export function live(key, value) {
+  const now = Date.now(), v = LV.get(key);
+  if (!v) LV.set(key, { from: value, to: value, t0: 0, diff: 0, at: 0 });
+  else if (v.to !== value) { LV.set(key, { from: STILL ? value : shown(v, now), to: value, t0: now, diff: value - v.to, at: now }); LAST_CHANGE = now; }
+  if (!raf) raf = requestAnimationFrame(tick);
+  return `<span data-live="${esc(key)}">${minus(shown(LV.get(key), now))}</span>`;
+}
+/** ふえた・へった分のふだ（変わってから12秒だけ） */
+export const liveDiff = key => `<span class="diff" data-diff="${esc(key)}" hidden></span>`;
+function shown(v, now) {
+  const p = v.t0 ? Math.min(1, (now - v.t0) / 1200) : 1, e = 1 - (1 - p) ** 3;
+  return Math.round(v.from + (v.to - v.from) * e);
+}
+function tick() {
+  raf = 0;
+  const now = Date.now();
+  let busy = false;
+  for (const el of $$("[data-live]")) {
+    const v = LV.get(el.dataset.live);
+    if (!v) continue;
+    const t = minus(shown(v, now));
+    if (el.textContent !== t) el.textContent = t;
+    if (v.t0 && now - v.t0 < 1200) busy = true;
+  }
+  let wait = 0;
+  for (const el of $$("[data-diff]")) {
+    const v = LV.get(el.dataset.diff), on = !!(v && v.at && v.diff && now - v.at < 12000);
+    el.hidden = !on;
+    if (on) { el.textContent = `${v.diff > 0 ? "＋" : "−"}${yen(Math.abs(v.diff))}円`; el.classList.toggle("down", v.diff < 0); wait = Math.max(wait, 12000 - (now - v.at)); }
+  }
+  if (busy) raf = requestAnimationFrame(tick);
+  else if (wait) setTimeout(() => { if (!raf) raf = requestAnimationFrame(tick); }, wait + 50);
+}
+function liveLabel() {
+  const st = X.status();
+  if (st === "off") return '<span class="livedot off">つながっていません</span>';
+  if (st === "nojutyu") return '<span class="livedot off">請求アプリが読めません</span>';
+  const d = LAST_CHANGE ? new Date(LAST_CHANGE) : null;
+  return `<span class="livedot">自動で更新中${d ? `<small>（${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")} に変わりました）</small>` : ""}</span>`;
+}
+
+/* ---------- 「売上 − 原価 ＝ 粗利」の帯 ----------
+   o … { key:動く数字の名前, title, when:期間の字, edit:押したときに開くお客さん（""＝一覧）, costLab, notes:[説明…] } */
+export function heroHTML(v, o) {
+  const btn = `<button class="btn uh-edit" type="button" data-sale="${esc(o.edit || "")}">✎ 売上を入れる</button>`;
+  const head = `<div class="uh-top"><h2>${esc(o.title)}</h2><span class="uh-when">${esc(o.when)}</span>${liveLabel()}<div class="sp"></div>${btn}</div>`;
+  if (!v.has) return `<section class="uhero none">${head}<p class="uh-none">この期間の売上は、まだ入っていません。「✎ 売上を入れる」から入れられます。</p></section>`;
+  const loss = v.rieki < 0;
+  const pc = v.sale ? Math.min(100, Math.max(0, v.cost / v.sale * 100)) : 100;
+  const big = (cls, lab, id, val, more = "") => `<div class="${cls}"><span class="l">${lab}</span><b class="num">${live(o.key + ":" + id, val)}<small>円</small></b><span class="s">${more}${id === "cost" ? "" : liveDiff(o.key + ":" + id)}</span></div>`;
+  return `<section class="uhero ${loss ? "loss" : ""}">${head}
+    <div class="uh-eq">
+      ${big("u-sale", "売上", "sale", v.sale, o.saleSub || "")}
+      <i aria-hidden="true">−</i>
+      ${big("u-cost", o.costLab || "原価", "cost", v.cost, "労務費＋材料費")}
+      <i aria-hidden="true">＝</i>
+      ${big("u-rieki", loss ? "粗利（赤字）" : "粗利", "rieki", v.rieki, v.pct == null ? "" : `<strong class="pct">売上の ${pctTx(v.pct)}</strong>`)}
+    </div>
+    ${loss || !v.sale ? "" : `<div class="uh-bar" role="img" aria-label="売上のうち 原価 ${100 - v.pct}%、粗利 ${v.pct}%"><i class="c" style="flex-grow:${pc}">${pc >= 14 ? `原価 ${100 - v.pct}%` : ""}</i><i class="p" style="flex-grow:${100 - pc}">${pc <= 86 ? `粗利 ${v.pct}%` : ""}</i></div>`}
+    ${(o.warn || []).map(t => `<p class="uh-warn">${t}</p>`).join("")}
+    ${o.notes && o.notes.length ? `<details class="uh-how"><summary>数え方を見る</summary><ul>${o.notes.map(t => `<li>${t}</li>`).join("")}</ul></details>` : ""}</section>`;
+}
+
+/* ---------- 月ごとのグラフ ----------
+   1本の棒＝その月の売上。中を 原価（橙）と 粗利（緑）に分ける。原価が売上をこえた分は赤（赤字）。
+   押す・さわると、上の1行にその月の数字が出る（スマホでも読める） */
+let SEL = "";
+const chartMonths = (v, period) => {
+  if (!String(period).startsWith("fy:")) return v.months;
+  const by = new Map(v.months.map(m => [m.ym, m]));
+  return fyMonths(period, X.km()).map(ym => by.get(ym) || { ym, empty: true });
+};
+export function monthChartHTML(v, period, link) {
+  const ms = chartMonths(v, period), real = ms.filter(m => !m.empty);
+  if (!real.length || ms.length < 2) return "";
+  const ticks = niceTicks(Math.max(...real.map(m => Math.max(m.sale || 0, m.cost)))), top = ticks[ticks.length - 1];
+  if (!real.some(m => m.ym === SEL)) SEL = ([...real].reverse().find(m => m.sale != null) || real[real.length - 1]).ym;
+  const h = n => `${Math.max(0, n) / top * 100}%`;
+  const loss = real.some(m => m.cost > (m.sale || 0));
+  // せまい画面（スマホ）では、先の空の月をかくして棒の幅をとる（.far）。8か月より多いときは「月」の字もはぶく（.many）
+  const lastReal = ms.reduce((a, m, i) => (m.empty ? a : i), 0), near = Math.min(ms.length, Math.max(6, lastReal + 2));
+  let y0 = "";
+  const cols = ms.map((m, i) => {
+    const y = m.ym.slice(0, 4), yl = y !== y0 ? `<small>${y}年</small>` : "<small>&nbsp;</small>";
+    y0 = y;
+    if (m.empty) return `<div class="mc empty ${i >= near ? "far" : ""}"><div class="mp"></div><span class="mm">${+m.ym.slice(5)}<u>月</u></span><span class="mr">&nbsp;</span>${yl}</div>`;
+    const s = m.sale || 0, ok = Math.min(s, m.cost), over = Math.max(0, m.cost - s), rk = Math.max(0, s - m.cost);
+    return `<button class="mc ${m.ym === SEL ? "sel" : ""}" type="button" data-ym="${m.ym}" aria-label="${ymText(m.ym)} 売上 ${m.sale == null ? "まだ" : yen(s) + "円"} 原価 ${yen(m.cost)}円 粗利 ${minus(m.rieki)}円">
+      <div class="mp"><span class="mt num" style="bottom:${h(Math.max(s, m.cost))}">${m.sale == null ? "売上まだ" : man(s)}</span>${over ? `<i class="x" style="height:${h(over)}"></i>` : ""}${rk ? `<i class="p" style="height:${h(rk)}"></i>` : ""}${ok ? `<i class="c" style="height:${h(ok)}"></i>` : ""}</div>
+      <span class="mm">${+m.ym.slice(5)}<u>月</u></span><span class="mr num ${m.rieki < 0 ? "minus" : ""}">${pctTx(m.pct)}</span>${yl}</button>`;
+  }).join("");
+  return `<section class="mchart" data-link="${link ? 1 : ""}"><h4>月ごとの売上と粗利</h4>
+    <div class="legend"><span style="--c:var(--c-cost)">原価</span><span style="--c:var(--c-profit)">粗利（のこり）</span>${loss ? '<span style="--c:var(--red)">赤字（原価が売上をこえた分）</span>' : ""}<em>棒の高さ＝売上　下の％＝粗利率</em></div>
+    <div class="mread" id="mread" aria-live="polite">${readHTML(real.find(m => m.ym === SEL), link)}</div>
+    <div class="mplot"><div class="mgrid" aria-hidden="true">${ticks.map(t => `<span style="bottom:${t / top * 100}%"><em>${t ? man(t) : "0"}</em></span>`).join("")}</div><div class="mcols ${near > 8 ? "many" : ""}" style="--n:${ms.length};--near:${near}">${cols}</div></div>
+    <details class="uh-how"><summary>数字の表で見る</summary><table><thead><tr><th>月</th><th class="r">売上</th><th class="r">原価</th><th class="r">粗利</th><th class="r">粗利率</th></tr></thead><tbody>
+      ${real.map(m => `<tr><td>${ymText(m.ym)}</td><td class="r num">${m.sale == null ? "まだ" : yen(m.sale)}</td><td class="r num">${yen(m.cost)}</td><td class="r num ${m.rieki < 0 ? "minus" : ""}">${minus(m.rieki)}</td><td class="r num">${pctTx(m.pct)}</td></tr>`).join("")}
+      <tr class="sum"><td>合計</td><td class="r num">${yen(v.sale)}</td><td class="r num">${yen(v.cost)}</td><td class="r num ${v.rieki < 0 ? "minus" : ""}">${minus(v.rieki)}</td><td class="r num">${pctTx(v.pct)}</td></tr></tbody></table></details></section>`;
+}
+const readHTML = (m, link) => `<b class="when">${ymText(m.ym)}分<small>${spanOf(m.ym, link)}</small></b>
+  <span><em>売上</em><b class="num">${m.sale == null ? "まだ" : yen(m.sale) + "<small>円</small>"}</b></span>
+  <span class="k-c"><em>原価</em><b class="num">${yen(m.cost)}<small>円</small></b></span>
+  <span class="k-p"><em>粗利</em><b class="num ${m.rieki < 0 ? "minus" : ""}">${minus(m.rieki)}<small>円</small></b></span>
+  <span><em>粗利率</em><b class="num">${pctTx(m.pct)}</b></span>`;
+
+/** 中身を入れかえる。ひらいている「数え方」「数字の表」は、新しいデータが来ても、ひらいたままにする */
+export function swapHTML(el, html) {
+  const open = $$("details.uh-how", el).map(d => d.open);
+  el.innerHTML = html;
+  $$("details.uh-how", el).forEach((d, i) => { if (open[i]) d.open = true; });
+}
+/** 帯・グラフ・カードの中のボタンを動くようにする。v … グラフに出している saleMonths */
+export function wireUriage(el, v) {
+  $$("[data-sale]", el).forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openSale(b.dataset.sale); }));
+  const ch = $(".mchart", el);
+  if (!ch || !v) return;
+  const pick = ym => {
+    const m = v.months.find(x => x.ym === ym);
+    if (!m || ym === SEL) return;
+    SEL = ym;
+    $$(".mc", ch).forEach(b => b.classList.toggle("sel", b.dataset.ym === ym));
+    $("#mread", ch).innerHTML = readHTML(m, !!ch.dataset.link);
+  };
+  $$(".mc[data-ym]", ch).forEach(b => {
+    b.addEventListener("click", () => pick(b.dataset.ym));
+    b.addEventListener("focus", () => pick(b.dataset.ym));
+    b.addEventListener("pointermove", e => { if (e.pointerType === "mouse") pick(b.dataset.ym); });
+  });
+}
+
+/* ---------- カードの右上の「売上」（押すと入れる画面） ---------- */
+export function saleBtnHTML(card, v, key) {
+  if (!v.has) return `<button class="salebtn add" type="button" data-sale="${esc(card.key)}" aria-label="${esc(card.c)}の売上を入れる">＋ 売上を入れる</button>`;
+  const kind = v.nManual ? (v.nManual === v.months.filter(m => m.sale != null).length ? "手入力" : "自動＋手入力") : "自動";
+  return `<button class="salebtn" type="button" data-sale="${esc(card.key)}" aria-label="${esc(card.c)}の売上 ${yen(v.sale)}円。押すと直せます"><span class="l">売上 <em>${kind}</em></span><b class="num">${live(key, v.sale)}<small>円</small></b><span class="pen" aria-hidden="true">✎</span>${liveDiff(key)}</button>`;
+}
+export function tileRiekiHTML(v, key, span) {
+  if (!v.has) return "";
+  const loss = v.rieki < 0, pc = v.sale ? Math.min(100, v.cost / v.sale * 100) : 100;
+  return `<div class="tuse"><div class="tu-row"><span class="lab">${loss ? "粗利（赤字）" : "粗利"}</span><b class="num ${loss ? "minus" : "plus"}">${live(key, v.rieki)}<small>円</small></b><span class="tu-pct num">${v.pct == null ? "" : pctTx(v.pct)}</span></div>
+    <div class="uh-bar thin" aria-hidden="true"><i class="c" style="flex-grow:${pc}"></i><i class="p" style="flex-grow:${100 - pc}"></i></div>
+    <span class="lab">売上から、${span}原価 ${yen(v.cost)}円 を引いた数字</span></div>`;
+}
+
+/* ---------- 売上を入れる画面（右から出る） ---------- */
+let S = null;   // { key:お客さん（""＝一覧）, fy }
+export const saleOpen = () => !!S;
+export function openSale(key) {
+  X.onOpen();
+  S = { key, fy: String(X.period()).startsWith("fy:") ? X.period() : X.fy() };
+  paintSale();
+}
+/** 新しいデータが来たとき。打っている途中なら、打った字を消さないように何もしない */
+export function repaintSale() {
+  if (!S || !$("#saleBody")) return;
+  if ($("#saleBody .dirty") || (document.activeElement && document.activeElement.matches("#saleBody input"))) return;
+  paintSale(true);
+}
+function paintSale(keep) {
+  const pos = keep ? $("#panel").scrollTop : 0;
+  if (S.key) paintMonths(); else paintCards();
+  if (keep) $("#panel").scrollTop = pos;
+  setOnPanelClose(() => { S = null; });
+}
+const fyTabs = () => {
+  const now = X.fy(), y = Number(now.slice(3)), list = [`fy:${y - 1}`, now];
+  if (!list.includes(S.fy)) list.unshift(S.fy);
+  return `<div class="months">${list.map(p => { const i = fyInfo(p, X.km()); return `<button type="button" data-fy="${p}" class="${p === S.fy ? "on" : ""}">${p === now ? "今期" : p === `fy:${y - 1}` ? "前期" : i.label}（${ymText(i.from)}〜）</button>`; }).join("")}</div>`;
+};
+const wireFy = p => $$("[data-fy]", p).forEach(b => b.addEventListener("click", () => { S.fy = b.dataset.fy; paintSale(); }));
+const cannot = () => (X.cannot() ? `<div class="note bad"><b>手入力は、まだ使えません。</b>${esc(X.cannot())}</div>` : "");
+
+function paintCards() {
+  const cards = X.cards().map(c => ({ c, v: X.view(c, S.fy) })).sort((a, b) => b.v.sale - a.v.sale || b.v.mada - a.v.mada);
+  openPanel(`<div class="p-head"><div class="row"><h2>✎ 売上を入れる</h2><div class="sp"></div><button class="btn" type="button" data-close>✕ とじる</button></div>${fyTabs()}</div>
+    <div class="p-body" id="saleBody">${cannot()}<p class="hint">お客さんをえらんでください。入れた売上は、すぐに全部のパソコンに出ます。</p>
+      <div class="slist">${cards.map(({ c, v }) => `<button type="button" class="srow" data-card="${esc(c.key)}"><span class="sn">${esc(c.c)}${c.link ? '<span class="chip auto">自動</span>' : ""}</span>${v.has ? `<b class="num">${yen(v.sale)}<small>円</small></b>` : '<span class="sadd">＋ 入れる</span>'}<i aria-hidden="true">›</i></button>`).join("")}</div>
+      ${orphanHTML()}</div>`, p => {
+    wireFy(p);
+    $$("[data-card]", p).forEach(b => b.addEventListener("click", () => { S.key = b.dataset.card; paintSale(); }));
+    wireOrphans(p);
+  });
+}
+/** 手入力はあるのに、いまカードがないお客さん（まとめ方を変えたとき）。だまって消えないように、ここに出す */
+function orphanHTML() {
+  const os = X.orphans();
+  return os.length ? `<div class="sec"><h4>どのカードにも入っていない手入力 <span class="hint">お客さんのまとめ方を変えると出ます。合計には入っていません</span></h4>
+    ${os.map((o, i) => `<div class="dev"><div><div class="n">${esc(o.name)}</div><div class="s">${ymText(o.ym)}　${yen(o.yen)}円</div></div><button class="btn danger" type="button" data-orphan="${i}">消す</button></div>`).join("")}</div>` : "";
+}
+function wireOrphans(p) {
+  const os = X.orphans();
+  $$("[data-orphan]", p).forEach(b => b.addEventListener("click", () => {
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "本当に消す"; return; }
+    const o = os[Number(b.dataset.orphan)];
+    X.save(o.ym, { key: o.key, c: o.name }, null).then(() => { toast("消しました"); paintSale(true); }).catch(err => toast(X.errorText(err)));
+  }));
+}
+
+function paintMonths() {
+  const card = X.cards().find(c => c.key === S.key);
+  if (!card) { S.key = ""; return paintCards(); }
+  const v = X.view(card, S.fy), by = new Map(v.months.map(m => [m.ym, m])), from = X.nippoFrom(), ng = !!X.cannot();
+  const rows = fyMonths(S.fy, X.km()).map(ym => {
+    const old = ym < from, m = by.get(ym) || {}, auto = m.auto ?? null, man_ = m.manual ?? null, val = man_ ?? auto, who = X.who(ym, card);
+    if (old) return `<div class="sm old"><div class="sm-m"><b>${ymText(ym)}</b><small>${spanOf(ym, card.link)}</small></div><p class="hint">日報がはじまる前の月です。原価がないので数えません。</p></div>`;
+    return `<div class="sm ${man_ != null ? "man" : ""}"><label class="sm-m" for="s_${ym}"><b>${ymText(ym)}</b><small>${spanOf(ym, card.link)}</small></label>
+      <div class="sm-i"><input class="inp num" id="s_${ym}" data-ym="${ym}" data-auto="${auto ?? ""}" data-was="${val ?? ""}" inputmode="numeric" autocomplete="off" placeholder="まだ" value="${val == null ? "" : yen(val)}" ${ng ? "disabled" : ""}><span>円</span></div>
+      <div class="sm-s">${man_ != null ? `<span class="chip man">手入力</span>${auto != null ? `<span class="hint">自動は ${yen(auto)}円</span><button class="btn mini" type="button" data-back="${ym}">自動にもどす</button>` : `<span class="hint">${esc(who)}</span>`}` : auto != null ? '<span class="chip auto">自動</span><span class="hint">請求アプリの合計</span>' : ""}</div></div>`;
+  }).join("");
+  openPanel(`<div class="p-head"><div class="row"><button class="btn" type="button" id="saleBack">← お客さん</button><div class="sp"></div><button class="btn" type="button" data-close>✕ とじる</button></div>
+      <h2>${esc(card.c)} の売上</h2>${fyTabs()}</div>
+    <form class="p-body" id="saleBody" novalidate>${cannot()}
+      <p class="hint">${card.link ? "請求アプリの金額が<b>自動</b>で入ります。直したい月だけ、数字を打ちかえてください。<b>手入力した月は、請求アプリが変わっても動きません</b>（「自動にもどす」で、また自動になります）。" : "月ごとに、請求した金額（税抜）を入れてください。「120万」とも打てます。空にすると消えます。"}</p>
+      <div class="smonths">${rows}</div>
+      <p class="err" id="saleErr" role="alert"></p>
+      <div class="sfoot"><div><span class="l">合計</span><b class="num" id="saleSum">${yen(v.sale)}<small>円</small></b></div><button class="btn primary big" type="submit" id="saleGo" disabled>保存する</button></div></form>`, p => {
+    wireFy(p);
+    $("#saleBack").addEventListener("click", () => { S.key = ""; paintSale(); });
+    const ins = $$("[data-ym]", p);
+    const read = i => { const t = parseYen(i.value), a = i.dataset.auto === "" ? null : Number(i.dataset.auto); return t == null && a != null ? a : t; };
+    const check = () => {
+      let sum = 0, bad = false, dirty = 0;
+      for (const i of ins) {
+        const n = read(i), was = i.dataset.was === "" ? null : Number(i.dataset.was), ng = Number.isNaN(n) || n >= 1e10;
+        i.classList.toggle("bad", ng); if (ng) bad = true; else sum += n || 0;
+        const d = ng || n !== was; i.classList.toggle("dirty", d); if (d) dirty++;
+      }
+      $("#saleSum").innerHTML = `${yen(sum)}<small>円</small>`;
+      $("#saleErr").textContent = bad ? "数字が読めない所があります（赤いわく）。例：1,200,000 か 120万" : "";
+      $("#saleGo").disabled = bad || !dirty;
+      return !bad && dirty > 0;
+    };
+    ins.forEach(i => {
+      i.addEventListener("input", check);
+      i.addEventListener("focus", () => i.select());
+      i.addEventListener("blur", () => { const n = read(i); if (n != null && !Number.isNaN(n)) i.value = yen(n); });
+    });
+    $$("[data-back]", p).forEach(b => b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { await X.save(b.dataset.back, card, null); toast(`${ymText(b.dataset.back)}を自動にもどしました`); paintSale(true); } catch (err) { $("#saleErr").textContent = X.errorText(err); b.disabled = false; }
+    }));
+    $("#saleBody").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!check()) return;
+      const go = $("#saleGo"); go.disabled = true; go.textContent = "保存しています…";
+      const jobs = ins.filter(i => i.classList.contains("dirty")).map(i => { const n = read(i), a = i.dataset.auto === "" ? null : Number(i.dataset.auto); return [i.dataset.ym, n === a ? null : n]; });   // 自動と同じ数字なら、手入力は持たない
+      try {
+        for (const [ym, n] of jobs) await X.save(ym, card, n);
+        toast("売上を保存しました");
+        if (S) paintSale(true);
+      } catch (err) { $("#saleErr").textContent = X.errorText(err); go.disabled = false; go.textContent = "保存する"; }
+    });
+  });
+}
+/** ほかの画面で使う：合計のまとめ（いくつかのお客さんの saleMonths を足す） */
+export function addUp(vs) {
+  const on = vs.filter(v => v.has), sale = on.reduce((a, v) => a + v.sale, 0), cost = on.reduce((a, v) => a + v.cost, 0);
+  return { has: on.length > 0, sale, cost, rieki: sale - cost, pct: pctOf(sale - cost, sale), n: on.length };
+}
