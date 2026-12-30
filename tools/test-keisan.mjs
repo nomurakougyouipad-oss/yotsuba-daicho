@@ -1,6 +1,6 @@
 // 計算のたしかめ（ブラウザも Firebase もいらない）：node tools/test-keisan.mjs
 // 「OK」が並べばよい。「NG」が出たら js/keisan.js を直す
-import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth, uriJobs, saleMonths, parseYen, niceTicks, fyMonths } from "../js/keisan.js";
+import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth, uriJobs, saleMonths, madaMonths, parseYen, niceTicks, fyMonths } from "../js/keisan.js";
 
 let bad = 0;
 const eq = (name, got, want) => {
@@ -294,6 +294,20 @@ eq("月がこわれていたら入らない", jutyuInPeriod("", "2026-11"), fals
   const h = saleMonths({ ...base, items: [...items, fr], auto: { "2026-11": 30000 }, bills: [{ ym: "2026-11", job: "free:かたづけ,そうじ" }] });
   eq("注番なしの工事（件名）につけた請求は、その工事の原価だけ引く", [h.cost, h.rieki], [10000, 20000]);
   eq("日報の前の月の請求は数えない", saleMonths({ ...base, auto: { "2026-07": 5 }, bills: [{ ym: "2026-07", job: "AA26001" }] }).has, false);
+}
+// 売上がまだの月（入れわすれをふせぐ。12/31）
+{
+  const it = ds => [{ no: "AA26001", key: "AA26001", closed: false, s: { rows: ds.map(d => ({ d, h: { 平日工場: 8 } })), ords: [] } }];
+  const base = { from: "2026-08", rates: rateTable(null), items: it(["2026-08-05", "2026-09-05", "2026-10-05", "2026-11-05", "2026-12-05"]) };
+  const B = (...yms) => yms.map(ym => ({ ym, job: "" })), A = (...yms) => Object.fromEntries(yms.map(ym => [ym, 100])), yms = o => madaMonths({ ...base, ...o }).map(m => m.ym);
+  const reg = { bills: B("2026-09", "2026-10"), auto: A("2026-09", "2026-10") };
+  eq("毎月のお客さん：11月が無い（12/10から出る）", [yms({ ...reg, today: "2026-12-09" }), yms({ ...reg, today: "2026-12-10" }), yms({ ...reg, today: "2027-01-10" })], [[], ["2026-11"], ["2026-11", "2026-12"]]);
+  eq("0 と入れた月は出ない", yms({ ...reg, manual: { "2026-11": 0 }, today: "2026-12-31" }), []);
+  eq("1回きり・注番つきのお客さんは出さない", [yms({ bills: B("2026-09"), auto: A("2026-09"), today: "2026-12-31" }), yms({ bills: [{ ym: "2026-09", job: "AA26001" }, { ym: "2026-10", job: "AA26001" }], today: "2026-12-31" })], [[], []]);
+  eq("原価がない月は出ない", yms({ ...reg, items: it(["2026-09-05"]), today: "2026-12-31" }), []);
+  const lk = { link: true, cutDay: 20, auto: A("2026-08", "2026-09", "2026-10", "2026-11", "2026-12") };
+  eq("請求アプリのお客さん：請求書の合計が無い月（次の月の1日から）", [yms({ ...lk, manual: A("2026-08", "2026-09", "2026-11"), today: "2026-12-31" }), yms({ ...lk, manual: A("2026-08", "2026-09", "2026-10", "2026-11"), today: "2027-01-01" })], [["2026-10"], ["2026-12"]]);
+  eq("まだの月の原価と、請求アプリの数字", madaMonths({ ...base, ...lk, manual: A("2026-08", "2026-09", "2026-11"), today: "2026-12-31" }), [{ ym: "2026-10", cost: 20000, auto: 100 }]);
 }
 eq("金額の読み方", ["1,200,000", "１２０万円", "¥5000", "1.5億", "", "  ", "あ", "12-3"].map(parseYen), [1200000, 1200000, 5000, 150000000, null, null, NaN, NaN]);
 eq("目もりはきりのよい数", niceTicks(28830000), [0, 10000000, 20000000, 30000000]);
