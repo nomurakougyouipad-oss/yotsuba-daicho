@@ -7,7 +7,7 @@ import { db, watchConnected } from "./firebase.js";
 import { watchNippo } from "./nippo.js";
 import { watchOrders, watchCommon, watchDaicho, watchUriage, watchSeikyu } from "./zairyo.js";
 import { watchJutyu } from "./jutyu.js";
-import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, uriJobs, CHUBAN_RE, saleMonths } from "./keisan.js";
+import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, uriJobs, CHUBAN_RE, saleMonths, madaMonths } from "./keisan.js";
 import { openSettei, repaintSettei } from "./settei.js";
 import { initUriage, heroHTML, monthChartHTML, wireUriage, saleBtnHTML, tileRiekiHTML, repaintSale, addUp, pctTx, swapHTML } from "./uriage.js";
 
@@ -337,8 +337,15 @@ function cardOfBill(b, cards = CARDS) {
   return (b.code && cards.find(c => c.key === b.code || c.subs.includes(b.code))) || (b.name && cards.find(c => c.c === b.name || c.key === k || c.subs.includes(k))) || null;
 }
 /** たしかめてから数える請求（見積書しか無い・読みとりがあやしい・請求アプリと二重になる）。まだ合計に入れていない */
-const chkBills = () => (D.seikyu || []).map(b => ({ ...b, card: cardOfBill(b) })).map(b => (b.card && b.card.link ? { ...b, twin: true, chk: "請求アプリに入っているお客さんなので、入れると二重になります" } : b))
+const isTotal = b => b.doc === "請求書の合計";   // メールの自動が出した「この月の請求書の合計。たしかめて」（12/31）。入れると、その月の手入力になる
+const chkBills = () => (D.seikyu || []).map(b => ({ ...b, card: cardOfBill(b) })).map(b => (b.card && b.card.link && isTotal(b) ? { ...b, total: true } : b.card && b.card.link ? { ...b, twin: true, chk: "請求アプリに入っているお客さんなので、入れると二重になります" } : b))
   .filter(b => b.chk).sort((a, b) => a.ym.localeCompare(b.ym) || String(a.name).localeCompare(String(b.name), "ja"));
+/** 売上がまだ入っていない月 [{ card, ym, cost, auto }]（keisan.js の madaMonths。もう「たしかめる」に出ている月は、のぞく） */
+function madaList() {
+  const o = opts(), today = ymd(Date.now()), chk = new Set(chkBills().filter(b => b.card).map(b => b.card.key + b.ym));
+  return CARDS.filter(c => !c.misc).flatMap(card => madaMonths({ auto: autoOf(card), manual: manualOf(card), items: card.items, bills: card.bills, link: card.link, from: uriFrom(), today, cutDay: card.link ? JUTYU_CUT : 0, rates: o.rates, matDate: o.matDate })
+    .filter(m => !chk.has(card.key + m.ym)).map(m => ({ ...m, card })));
+}
 /** いま見ている期間のカード（タイル）→ 全期間のカード */
 const cardOfTile = g => CARDS.find(c => g.items.length && c.items.some(x => x.key === g.items[0].key)) || null;
 /** そのお客さんの手入力 {ym: 円}。まとめのカードに無い月は、中の会社に入れてあった分を足す（あとからまとめたとき消えないように。請求アプリのお客さんは自動と二重になるので足さない） */
@@ -380,7 +387,9 @@ initUriage({
     const p = ref(db, `daicho/uriage/${ym}/${card.key}`);
     return v == null ? remove(p) : set(p, { yen: v, name: String(card.c).slice(0, 60), at: Date.now(), by: String((D.me && D.me.name) || "").slice(0, 40) });
   },
-  chk: chkBills,
+  chk: chkBills, mada: madaList,
+  /** メールの自動（Google の中の毎朝の読みこみ）が、さいごに動いた時 { at, n, ng }。まだ始めていなければ null */
+  auto: () => { const a = D.daicho && D.daicho.settei && D.daicho.settei.auto; return a && a.at ? a : null; },
   /** 請求の一覧に1件入れる・直す（b が null なら消す） */
   saveBill: (id, b) => {
     if (!b) return remove(ref(db, "daicho/seikyu/" + id));
@@ -515,7 +524,7 @@ function renderHome() {
   const arr = companyTiles(LIST), vs = CARDS.map(c => ({ c, v: saleView(c, PERIOD) })), on = vs.filter(x => x.v.has).sort((a, b) => b.v.sale - a.v.sale), t = addUp(vs.map(x => x.v));
   swapHTML($("#homeUri"), heroHTML(t, {
     key: `home:${PERIOD}`, title: "売上と粗利", when: periodText(), edit: "",
-    saleSub: `お客さん ${on.length}つの分`, costLab: "原価（この売上の分）", todo: chkBills().length,
+    saleSub: `お客さん ${on.length}つの分`, costLab: "原価（この売上の分）", todo: chkBills().length, mada: madaList().length,
   }));
   wireUriage($("#homeUri"));
   $("#homeBig").innerHTML = big3(sumOf(LIST), LIST.length);

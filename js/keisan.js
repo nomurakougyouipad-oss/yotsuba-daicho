@@ -452,6 +452,23 @@ export function saleMonths({ auto = {}, manual = {}, items = [], bills = [], per
   return { has, sale, cost: c, rieki: sale - c, pct: pctOf(sale - c, sale), mada, first: months.length ? months[0].ym : "", last: months.length ? months[months.length - 1].ym : "", lastSale, nManual: months.filter(v => v.manual != null).length, byJob, months };
 }
 
+/** 売上がまだ入っていない月（入れわすれをふせぐ。12/31）
+ *  見るのは、毎月まとめて請求するお客さんだけ（請求アプリのお客さん link と、注番なしの請求が2か月分以上あるお客さん）。1回きりのお客さんは出さない
+ *  - 請求アプリのお客さん：締めた月の次の月の1日から、請求書の合計（手入力か、メールの自動）が無い月
+ *  - ほか：はじめて請求した月より後で、原価があって売上が無い月（次の月の10日から。検収通知書は5日ごろ来るので）
+ *  請求が本当に無い月は、0 と入れると出なくなる
+ *  返り値 [{ ym, cost, auto }]（古い順） */
+export function madaMonths({ auto = {}, manual = {}, items = [], bills = [], link = false, from = "", today = "", cutDay = 0, rates = [], matDate = "ordered" }) {
+  const okYm = ym => /^\d{4}-\d{2}$/.test(ym) && ym >= from;
+  const first = link ? from : [...new Set(bills.filter(b => !b.job && okYm(b.ym)).map(b => b.ym))].sort();
+  if (!link && first.length < 2) return [];
+  const start = link ? from : first[0], cost_ = {};
+  const add = (d, yen) => { const ym = cutDay ? cutMonthOf(d, cutDay) : String(d || "").slice(0, 7); if (yen && okYm(ym)) cost_[ym] = (cost_[ym] || 0) + yen; };
+  for (const x of items) { for (const r of x.s.rows) add(r.d, laborOf(r, rateFor(rates, r.d))); for (const o of x.s.ords) add(orderDate(o, matDate), cost(o) || 0); }
+  const due = ym => { const [y, m] = ym.split("-").map(Number); return `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-${link ? "01" : "10"}`; };
+  return Object.keys(cost_).filter(ym => ym >= start && today >= due(ym) && manual[ym] == null && (link || auto[ym] == null)).sort().map(ym => ({ ym, cost: cost_[ym], auto: auto[ym] != null ? num(auto[ym]) : null }));
+}
+
 /** 手で打った金額 → 円（整数）。「1,200,000」「１２０万」「120万円」「¥1200000」が読める。空なら null、読めなければ NaN */
 export function parseYen(text) {
   let s = String(text ?? "").normalize("NFKC").replace(/[,、\s¥\\円]/g, "");
