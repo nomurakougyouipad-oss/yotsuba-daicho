@@ -71,6 +71,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--accent);ou
 .big{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 18px 14px;display:grid;gap:2px;align-content:start;box-shadow:var(--soft)}
 .big.total{border-color:var(--accent);background:var(--surface2)}
 .big .lab{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap} .wrap .big>.lab{min-height:44px} .big.total .lab{color:var(--accent-ink);font-weight:700}
+.bigrest{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;justify-content:space-between;background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:10px 18px} .bigrest>div{display:grid;min-width:0} .bigrest .l{font-size:15px} .bigrest .s{font-size:13px;color:var(--muted)} .bigrest .r{text-align:right;margin-left:auto} .bigrest .r b{font-size:24px;line-height:1.25} .bigrest .r b small{font-size:13px;margin-left:2px;color:var(--muted);font-family:"M PLUS 1p",sans-serif}
 .big .lab small{font-size:inherit} .segmini{margin-left:auto;display:inline-flex;border:1.5px solid var(--line);border-radius:6px;overflow:hidden}
 .segmini button{border:0;background:transparent;padding:6px 12px;font-size:13px;font-weight:700;color:var(--muted);min-height:44px}
 .segmini button+button{border-left:1.5px solid var(--line)}
