@@ -1,8 +1,9 @@
 // 計算のたしかめ（ブラウザも Firebase もいらない）：node tools/test-keisan.mjs
 // 「OK」が並べばよい。「NG」が出たら js/keisan.js を直す
-import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth, uriJobs, saleMonths, madaMonths, parseYen, niceTicks, fyMonths } from "../js/keisan.js";
+import { KINDS, PLACES, placeOf, laborByPlace, fiscalYearOf, fyInfo, inPeriod, fiscalYearsOf, cutMonthOf, cutInfo, cutMonthsOf, uriHours, uriYen, DEFAULT_URI, koteiKey, rateTable, rateFor, net, ninku, laborOf, groupOf, cost, orderDate, jobStats, allJobs, sumOf, companyOf, monthsOf, jutyuInPeriod, jutyuSum, attachUri, uriByMonth, uriJobs, saleMonths, madaMonths, partSum, parseYen, niceTicks, fyMonths } from "../js/keisan.js";
 
 let bad = 0;
+const GROUPS_SUM = o => Object.values(o).reduce((a, v) => a + v, 0);
 const eq = (name, got, want) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
   console.log((ok ? "OK " : "NG ") + name + (ok ? "" : `\n    もらった ${JSON.stringify(got)}\n    ほしい   ${JSON.stringify(want)}`));
@@ -263,7 +264,7 @@ eq("月がこわれていたら入らない", jutyuInPeriod("", "2026-11"), fals
   const d = saleMonths({ ...base, cutDay: 0, manual: { "2026-12": 20000 } });
   eq("カレンダーの月で数える（ほかのお客さん）", d.months.map(m => [m.ym, m.sale, m.cost]), [["2026-11", null, 30000], ["2026-12", 20000, 8000]]);
   const e = saleMonths({ ...base });
-  eq("売上がなければ has は false・原価は mada だけ", [e.has, e.sale, e.cost, e.mada], [false, 0, 0, 58000]);
+  eq("売上がなければ has は false・原価は mada だけ（見ている期間の日づけどおり。10/25 は前の期なので入らない）", [e.has, e.sale, e.cost, e.mada], [false, 0, 0, 38000]);
   eq("0円の手入力も「入っている」", saleMonths({ ...base, auto: { "2026-11": 100 }, manual: { "2026-11": 0 } }).sale, 0);
 }
 // 18) 請求の一覧（注番つきの請求は、その工事の原価だけを引く。12/29）
@@ -294,6 +295,21 @@ eq("月がこわれていたら入らない", jutyuInPeriod("", "2026-11"), fals
   const h = saleMonths({ ...base, items: [...items, fr], auto: { "2026-11": 30000 }, bills: [{ ym: "2026-11", job: "free:かたづけ,そうじ" }] });
   eq("注番なしの工事（件名）につけた請求は、その工事の原価だけ引く", [h.cost, h.rieki], [10000, 20000]);
   eq("日報の前の月の請求は数えない", saleMonths({ ...base, auto: { "2026-07": 5 }, bills: [{ ym: "2026-07", job: "AA26001" }] }).has, false);
+}
+// 帯の原価と、下の箱（労務費・材料費・原価の合計）が、いつも同じ（1/2）
+{
+  const R = (d, n = 8) => ({ d, h: { 平日工場: n } }), J = (no, rows, ords = [], closed = false) => ({ no, key: no, closed, s: { rows, ords } }), O = (d, yen) => ({ orderedAt: Date.parse(d), ...(yen == null ? {} : { seikyu: yen }) });
+  const items = [J("AA26001", [R("2026-10-25"), R("2026-11-05"), R("2026-12-25")], [O("2026-11-06", 30000), O("2026-11-07")]), J("AA26002", [R("2026-11-10", 4)], [O("2026-12-22", 7000), O("2026-12-23")], true), J("AA26003", [R("2026-12-05")])];
+  const o = { workers: new Map(), rates: rateTable(null), matDate: "ordered", kessanMonth: 10 }, base = { items, rates: o.rates, from: "2026-08" }, ng = [];
+  for (const period of ["all", "fy:2027", "fy:2026", "2026-11", "2026-12", "cut:20:2026-12"]) for (const cutDay of [0, 20]) for (const [nm, x] of Object.entries({ "売上なし": {}, "まとめて": { auto: { "2026-11": 500000 } }, "手入力": { manual: { "2026-11": 400000, "2026-12": 0 } }, "注番つき": { auto: { "2026-11": 90000, "2026-12": 50000 }, bills: [{ ym: "2026-11", job: "AA26001" }, { ym: "2026-12", job: "AA26002" }] } })) {
+    const v = saleMonths({ ...base, ...x, period, cutDay }), u = partSum(v.used, o), z = partSum(v.rest, o);
+    if (u.labor + u.mat !== v.cost || (nm === "注番つき" && period !== "all" ? z.labor + z.mat < v.mada : z.labor + z.mat !== v.mada) || u.labor !== GROUPS_SUM(u.lg) || u.labor !== GROUPS_SUM(u.lp)) ng.push([period, cutDay, nm, v.cost, u.total, v.mada, z.total]);
+  }
+  eq("帯の原価＝労務費＋材料費（売上から引いた分）、のこり＝この売上に入っていない分", ng, []);
+  const sl = { auto: { "2026-11": 1, "2026-12": 50000 }, bills: [{ ym: "2026-11", job: "AA26009" }, { ym: "2026-12", job: "AA26003" }], items: [J("AA26003", [R("2026-11-05")])] }, v11 = saleMonths({ ...base, ...sl, period: "2026-11" }), v12 = saleMonths({ ...base, ...sl, period: "2026-12" });
+  eq("11月にかかって12月に請求：11月は入っていない分、12月は売上の分", [partSum(v11.used, o).total, partSum(v11.rest, o).total, partSum(v12.used, o).total, partSum(v12.rest, o).total], [0, 20000, 20000, 0]);
+  const v = saleMonths({ ...base, auto: { "2026-11": 500000 }, period: "all" }), u = partSum(v.used, o), z = partSum(v.rest, o);
+  eq("全期間：2つを足すと、かかった原価ぜんぶ・工事の数・金額まだの注文", [u.total + z.total, u.n, z.n, u.noPrice, z.noPrice], [(8 * 4 + 4) * 2500 + 37000, 2, 3, 1, 1]);
 }
 // 売上がまだの月（入れわすれをふせぐ。12/31）
 {
