@@ -422,6 +422,8 @@ export function saleMonths({ auto = {}, manual = {}, items = [], bills = [], per
   for (const ym of saleYms) if (jutyuInPeriod(ym, period, km)) at(ym).sale = saleOf(ym);
   const has = Object.keys(m).length > 0;
   let mada = 0;
+  // 原価の1行ずつを2つに分けておく（1/2）：used … 売上から引いた分（足すと cost と同じ）／rest … この期間の原価だが、この売上に入っていない分（まだ請求していない・社内の仕事・ほかの月に請求した）
+  const used = [], rest = [];
   const byJob = bills.some(b => b.job), inP = ym => jutyuInPeriod(ym, period, km);
   // 注番つきの請求：注番 → 請求の月（古い順）。lastAll … まとめての請求・手入力の、いちばん新しい月
   const jobYms = new Map();
@@ -436,20 +438,31 @@ export function saleMonths({ auto = {}, manual = {}, items = [], bills = [], per
   }
   for (const x of items) {
     const yms = jobYms.get(x.no || x.key);   // 注番なしの工事は "free:件名"（12/29）
-    const add = (d, yen) => {
+    const u = { x, rows: [], ords: [] }, z = { x, rows: [], ords: [] };
+    const add = (d, yen, k, v) => {
       const ym = cutDay ? cutMonthOf(d, cutDay) : String(d || "").slice(0, 7);
-      if (!yen || !okYm(ym)) return;
+      if (!has) { if (inPeriod(d, period, km)) { z[k].push(v); mada += yen; } return; }   // 売上がまだ無いお客さんは、見ている期間の日づけどおり
+      if (!okYm(ym)) { if (inPeriod(d, period, km)) z[k].push(v); return; }
       const b = yms && (yms.find(v => v >= ym) || (x.closed ? yms[yms.length - 1] : ""));
-      if (b) { if (inP(b)) at(b).cost += yen; return; }
+      if (b) { if (inP(b)) { u[k].push(v); if (yen) at(b).cost += yen; } else if (inP(ym)) z[k].push(v); return; }
       if (!inP(ym)) return;
-      if (!has || ym > lastAll) mada += yen; else at(ym).cost += yen;
+      if (ym > lastAll) { z[k].push(v); mada += yen; } else { u[k].push(v); if (yen) at(ym).cost += yen; }
     };
-    for (const r of x.s.rows) add(r.d, laborOf(r, rateFor(rates, r.d)));
-    for (const o of x.s.ords) add(orderDate(o, matDate), cost(o) || 0);
+    for (const r of x.s.rows) add(r.d, laborOf(r, rateFor(rates, r.d)), "rows", r);
+    for (const o of x.s.ords) add(orderDate(o, matDate), cost(o) || 0, "ords", o);
+    if (u.rows.length || u.ords.length) used.push(u);
+    if (z.rows.length || z.ords.length) rest.push(z);
   }
   const months = Object.values(m).sort((a, b) => a.ym.localeCompare(b.ym)).map(v => { const rieki = (v.sale || 0) - v.cost; return { ...v, rieki, pct: pctOf(rieki, v.sale) }; });
   const sale = months.reduce((a, v) => a + (v.sale || 0), 0), c = months.reduce((a, v) => a + v.cost, 0);
-  return { has, sale, cost: c, rieki: sale - c, pct: pctOf(sale - c, sale), mada, first: months.length ? months[0].ym : "", last: months.length ? months[months.length - 1].ym : "", lastSale, nManual: months.filter(v => v.manual != null).length, byJob, months };
+  return { has, sale, cost: c, rieki: sale - c, pct: pctOf(sale - c, sale), mada, first: months.length ? months[0].ym : "", last: months.length ? months[months.length - 1].ym : "", lastSale, nManual: months.filter(v => v.manual != null).length, byJob, months, used, rest };
+}
+
+/** saleMonths の used・rest（1行ずつの原価）を、画面の箱（労務費・材料費・原価の合計）に出す数字にする（1/2 持ち主「原価が上と下で一致していない」）
+ *  parts … [{ x:工事, rows, ords }]。返り値は sumOf と同じ形 ＋ n（工事の数）・total */
+export function partSum(parts, opts) {
+  const s = jobStats(parts.flatMap(p => p.rows), parts.flatMap(p => p.ords), "all", opts);
+  return { labor: s.labor, mat: s.mat, total: s.total, noPrice: s.noPrice, ninku: s.ninku, hours: s.hours, lg: s.lg, lp: s.lp, n: new Set(parts.map(p => p.x.key || p.x.no)).size };
 }
 
 /** 売上がまだ入っていない月（入れわすれをふせぐ。12/31）

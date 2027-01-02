@@ -7,7 +7,7 @@ import { db, watchConnected } from "./firebase.js";
 import { watchNippo } from "./nippo.js";
 import { watchOrders, watchCommon, watchDaicho, watchUriage, watchSeikyu } from "./zairyo.js";
 import { watchJutyu } from "./jutyu.js";
-import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, uriJobs, CHUBAN_RE, saleMonths, madaMonths } from "./keisan.js";
+import { KINDS, GROUPS, PLACES, DEFAULT_KESSAN_MONTH, fiscalYearOf, fyInfo, fiscalYearsOf, cutInfo, cutMonthsOf, URI_CATS, DEFAULT_URI, uriHours, uriYen, ymd, rateTable, rateFor, net, laborOf, groupOf, cost, orderDate, allJobs, sumOf, monthsOf, jobStats, companyOf, koteiName, jutyuSum, jutyuInPeriod, uriJobs, CHUBAN_RE, saleMonths, madaMonths, partSum } from "./keisan.js";
 import { openSettei, repaintSettei } from "./settei.js";
 import { initUriage, heroHTML, monthChartHTML, wireUriage, saleBtnHTML, tileRiekiHTML, repaintSale, addUp, pctTx, swapHTML } from "./uriage.js";
 
@@ -238,7 +238,8 @@ function renderPeriod() {
   $("#pm").addEventListener("change", e => { if (e.target.value) { PERIOD = e.target.value; renderAll(); } });
 }
 
-function big3(t, n) {
+/** rest … この売上に入っていない原価（partSum）。渡すと、箱の数字は「売上から引いた原価」の内わけ（上の帯の原価と同じ）で、下に「この売上に入っていない原価」を1行出す（1/2） */
+function big3(t, n, rest = null) {
   const byPlace = SPLIT === "place";
   const keys = byPlace ? PLACES : GROUPS, vals = byPlace ? t.lp : t.lg;
   return `
@@ -246,8 +247,15 @@ function big3(t, n) {
     <div class="split num">${keys.map(g => `<div><span class="l">${g}</span><b>${yen(vals[g])}<small>円</small></b></div>`).join("")}</div></div>
   <div class="big mat"><div class="lab"><span>材料費<small>（資材便から）</small></span></div><div class="val num">${yen(t.mat)}<small>円</small></div>
     <div class="split num"><div><span class="l">金額まだの注文</span><b class="${t.noPrice ? "warn" : ""}">${t.noPrice}<small>件</small></b></div></div></div>
-  <div class="big total"><div class="lab">原価の合計</div><div class="val num">${yen(t.labor + t.mat)}<small>円</small></div>
-    <div class="split num"><div><span class="l">工事の数</span><b>${n}<small>件</small></b></div><div><span class="l">人工<small>（にんく）</small></span><b>${nk(t.ninku)}<small>人工</small></b></div></div></div>`;
+  <div class="big total"><div class="lab"><span>原価の合計${rest ? "<small>（上の原価と同じ）</small>" : ""}</span></div><div class="val num">${yen(t.labor + t.mat)}<small>円</small></div>
+    <div class="split num"><div><span class="l">工事の数</span><b>${n}<small>件</small></b></div><div><span class="l">人工<small>（にんく）</small></span><b>${nk(t.ninku)}<small>人工</small></b></div></div></div>${rest && rest.total ? `
+  <div class="bigrest"><div><b class="l">この売上に入っていない原価</b><span class="s">まだ請求していない工事や、社内の仕事の分です。粗利の計算には入れていません</span></div><div class="r"><b class="num">${yen(rest.total)}<small>円</small></b><span class="s">労務費 ${yen(rest.labor)}円・材料費 ${yen(rest.mat)}円</span></div></div>` : ""}`;
+}
+/** お客さん（いくつでも）の帯と、下の箱の数字を合わせる。売上がまだ無い期間は、いままでどおり、かかった原価ぜんぶ */
+function big3Of(vs, list) {
+  if (!vs.some(v => v && v.has)) return big3(sumOf(list), list.length);
+  const o = opts(), t = partSum(vs.flatMap(v => (v.has ? v.used : [])), o), rest = partSum(vs.flatMap(v => (v.has ? v.rest : [...v.used, ...v.rest])), o);
+  return big3({ ...t, noPrice: t.noPrice + rest.noPrice }, t.n, rest);   // 「金額まだの注文」は、見のがさないように両方の数
 }
 
 /** まとめの中の1つの会社の帯：注番で結びついた請求だけの 売上・原価・粗利 */
@@ -489,11 +497,11 @@ function companyTiles(list) {
 /** card … そのお客さんの全期間のカード（cardOfTile）。渡すと、右上に売上（押すと入れる画面）と、下に粗利を出す。
  *  カードの中に「売上」のボタンがあるので、カード全体は div。名前のボタン（.tile-go）を ::after でカードいっぱいに広げて、どこを押しても開くようにする */
 function tileHTML(g, attr, card = null) {
-  const v = card && saleView(card, PERIOD), k = card && `t:${PERIOD}:${card.key}`;
+  const v = card && saleView(card, PERIOD), k = card && `t:${PERIOD}:${card.key}`, left = v && v.has ? partSum(v.rest, opts()).total : 0;
   return `<div class="tile ${g.items.every(x => x.closed) && !(v && v.has) ? "idle" : ""} ${v && v.has ? "has" : ""}">
     <div class="thead"><button class="tile-go tname" type="button" ${attr}>${esc(g.c)}${g.code && g.code !== "固定" && g.code !== "map" ? ` <span class="code">${esc(g.code)}</span>` : ""}${g.sub ? ` <span class="code">${g.sub.length}つの区分</span>` : ""}</button>${card ? saleBtnHTML(card, v, k + ":sale") : ""}</div>
     ${v ? tileRiekiHTML(v, k + ":rieki", card.link && UC.first ? uriSpan().trim() + "の" : v.byJob ? "請求した工事の" : "") : ""}
-    <div class="trows"><span>工事 <b class="num">${g.items.length}</b>件</span><span>労務費＋材料費 <b class="num">${yen(g.t.labor + g.t.mat)}</b>円</span>${g.t.noPrice ? `<span class="warn">金額まだ <b class="num">${g.t.noPrice}</b>件</span>` : ""}</div></div>`;
+    <div class="trows"><span>工事 <b class="num">${g.items.length}</b>件</span>${v && v.has ? (left ? `<span>この売上に入っていない原価 <b class="num">${yen(left)}</b>円</span>` : "") : `<span>労務費＋材料費 <b class="num">${yen(g.t.labor + g.t.mat)}</b>円</span>`}${g.t.noPrice ? `<span class="warn">金額まだ <b class="num">${g.t.noPrice}</b>件</span>` : ""}</div></div>`;
 }
 /** お客さん1つの「売上 − 原価 ＝ 粗利」の帯と、月ごとのグラフ。売上がまだなら、入れるボタンだけ */
 function cardSale(el, card) {
@@ -507,8 +515,8 @@ function cardSale(el, card) {
     warn: kara.length ? [`売上が空の月があります：${kara.map(m => `${+m.ym.slice(5)}月（原価 ${yen(m.cost)}円）`).join("・")}`] : [],
     notes: [
       link ? "売上は、請求アプリの金額（税抜）が自動で入ります。手入力した月は、手入力の数字を使います。" : card.bills.length ? "売上は、請求書や検収通知書の金額（税抜）です。手入力した月は、手入力の数字を使います。" : "売上は、手入力の金額（税抜）です。",
-      link ? "原価も請求と同じ 21日〜20日 で数えるので、下の「原価の合計」とは少しちがいます。" : v.byJob ? "原価は、請求した工事の分だけを引いています。" : "原価は、月の1日〜末日で数えます。",
-      v.mada ? `${v.byJob ? "まだ請求していない工事の原価" : "まだ売上が入っていない、新しい分の原価"} ${yen(v.mada)}円 は、粗利に入れていません。` : "",
+      link ? "原価も、請求と同じ 21日〜20日 で数えます。" : v.byJob ? "原価は、請求した工事の分だけを引いています。" : "原価は、月の1日〜末日で数えます。",
+      v.mada ? `${v.byJob ? "まだ請求していない工事の原価" : "まだ売上が入っていない、新しい分の原価"}は、粗利に入れていません（下の「この売上に入っていない原価」）。` : "",
       link ? `注番や件名に結びついた請求 ${UL.linkedN}件・結びつかない請求 ${UL.unlinkedN}件（${yen(UL.unlinkedYen)}円）。どちらも売上に入っています。` : "",
       link && U.oldN ? `<b>日報がはじまる前（${ymText(uriFrom())}より前）の請求 ${U.oldN}件（${yen(U.oldYen)}円）は、原価がないので入れていません。</b>` : "",
       link && v.first === uriFrom() ? `${ymText(uriFrom())}は日報がはじまった月なので、原価が少なめに出ます。` : "",
@@ -527,7 +535,7 @@ function renderHome() {
     saleSub: `お客さん ${on.length}つの分`, costLab: "原価（この売上の分）", todo: chkBills().length, mada: madaList().length,
   }));
   wireUriage($("#homeUri"));
-  $("#homeBig").innerHTML = big3(sumOf(LIST), LIST.length);
+  $("#homeBig").innerHTML = big3Of(vs.map(x => x.v), LIST);
   wireSplit($("#homeBig"));
   // この期間に工事はないが、売上はあるお客さん（工事が前の期におわった・注番がない）も、カードを出す
   const seen = new Set(arr.map(g => cardOfTile(g)).filter(Boolean).map(c => c.key));
@@ -547,10 +555,13 @@ function renderGroup() {
   const g = companyTiles(LIST).find(x => x.sub && x.c === groupF);
   if (!g) { groupF = null; show("home"); return; }
   $("#groupTitle").innerHTML = titleHTML(g.c);
-  cardSale($("#groupUri"), cardOfTile(g));
-  $("#groupBig").innerHTML = big3(g.t, g.items.length) + (uriOn() && g.c === LINK ? uriJobChart(UC.jobs, false) : "");
+  const card = cardOfTile(g), gv = card && saleView(card, PERIOD);
+  cardSale($("#groupUri"), card);
+  $("#groupBig").innerHTML = big3Of([gv], g.items) + (uriOn() && g.c === LINK ? uriJobChart(UC.jobs, false) : "");
   wireSplit($("#groupBig")); wireCharts($("#groupBig"));
-  $("#groupTiles").innerHTML = g.sub.map(x => tileHTML(x, `data-c="${esc(x.c)}"`)).join("");
+  // 中の会社の数字も、上の帯と同じ数え方（売上から引いた分＋入っていない分）にして、足すと合うように（1/2）
+  const parts = gv && gv.has ? [...gv.used, ...gv.rest] : null;
+  $("#groupTiles").innerHTML = g.sub.map(x => tileHTML(parts ? { ...x, t: partSum(parts.filter(p => p.x.comp.name === x.c), opts()) } : x, `data-c="${esc(x.c)}"`)).join("");
   $$("#groupTiles .tile-go").forEach(b => b.addEventListener("click", () => gotoJobs(b.dataset.c)));
 }
 
@@ -559,9 +570,10 @@ function renderJobs() {
   $("#jobsTitle").innerHTML = titleHTML(compF);
   $("#jobsXls").hidden = false;
   const tj = sumOf(all), uj = UC.jobs.filter(x => x.comp.name === compF), part = !!groupF;   // part … まとめの中の1つの会社
-  cardSale($("#jobsUri"), part ? null : all.length ? cardOfTile({ items: all }) : CARDS.find(c => c.c === compF) || null);
+  const card = part ? null : all.length ? cardOfTile({ items: all }) : CARDS.find(c => c.c === compF) || null;
+  cardSale($("#jobsUri"), card);
   $("#jobsBig").innerHTML = (part && uriOn() && inLink(compF) ? uriBand(uj.reduce((a, x) => a + x.uri, 0), uj.reduce((a, x) => a + x.uriN, 0), uj.reduce((a, x) => a + (x.uriN ? x.uriCost : 0), 0)) : "")
-    + big3(tj, all.length) + (isWholeLink() ? uriJobChart(UC.jobs, false) : uriOn() && inLink(compF) ? uriJobChart(uj, true) : "");
+    + (card ? big3Of([saleView(card, PERIOD)], all) : big3(tj, all.length)) + (isWholeLink() ? uriJobChart(UC.jobs, false) : uriOn() && inLink(compF) ? uriJobChart(uj, true) : "");
   wireSplit($("#jobsBig")); wireCharts($("#jobsBig"));
   const c = { open: all.filter(x => !x.closed).length, closed: all.filter(x => x.closed).length, all: all.length };
   if (seg === "open" && !c.open && c.closed) seg = "all";
